@@ -1,0 +1,73 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.17
+    hooks:
+      - id: ruff
+        args: [--no-fix]
+      - id: ruff-format
+        args: [--check]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+  - repo: local
+    hooks:
+      - id: check-yaml
+        name: check YAML syntax (matches CI)
+        entry: python scripts/check_yaml.py
+        language: system
+        types: [yaml]
+        pass_filenames: false
+        always_run: true
+      - id: check-requirement-coverage
+        name: check OpenSpec requirement test coverage (matches CI)
+        entry: uv run python scripts/check_requirement_coverage.py
+        language: system
+        pass_filenames: false
+        always_run: true
+  - repo: local
+    hooks:
+      - id: pyrefly-check
+        name: pyrefly (type checking)
+        entry: bash -c 'uv run pyrefly check src/'
+        language: system
+        pass_filenames: false
+        always_run: true
+  - repo: local
+    hooks:
+      - id: uv-lock-check
+        name: check uv.lock
+        entry: bash -c 'uv lock --check'
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: pytest
+        name: pytest
+        entry: >
+          bash -c 'uv run pytest -n auto --cov=src --cov-report=term-missing
+          --cov-fail-under=30 -m tests/
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: pytest-spec-requirements
+        name: pytest (OpenSpec requirement-linked tests)
+        entry: >
+          bash -c 'uv run pytest -n auto -m tests/
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: pytest-integration
+        name: pytest (integration with testcontainers)
+        entry: bash -c 'uv run pytest -m integration tests/'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
+      - id: pytest-e2e
+        name: pytest (e2e with docker-compose)
+        entry: bash -c 'uv run pytest -m e2e tests/'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
