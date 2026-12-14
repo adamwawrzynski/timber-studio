@@ -55,11 +55,46 @@ async def test_anthropic_without_key_starts_and_fails_the_run_cleanly(
         assert "sk-" not in repr(events)
 
 
-@pytest.mark.requirement("AGENT-LOOP-011")
+@pytest.mark.requirement("AGENT-LOOP-021.S3")
 def test_unknown_provider_fails_at_startup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TIMBER_DB", str(tmp_path / "t.db"))
-    monkeypatch.setenv("TIMBER_PROVIDER", "openai")
+    monkeypatch.setenv("TIMBER_PROVIDER", "bogus")
     with pytest.raises(ValueError, match="TIMBER_PROVIDER"):
         create_default_app()
+
+
+@pytest.mark.requirement("AGENT-LOOP-021.S1")
+@pytest.mark.anyio
+async def test_openai_without_key_starts_and_fails_the_run_cleanly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIMBER_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("TIMBER_PROVIDER", "openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    async with client_for(create_default_app()) as client:
+        assert (await client.get("/api/config")).json() == {
+            "provider": "openai",
+            "has_key": False,
+        }
+        project_id = await new_project(client)
+        events = await _events(client, await post_run(client, project_id))
+        final = events[-1]["payload"]
+        assert final["status"] == "failed"
+        assert final["error"] == "ProviderUnavailable"
+        assert "sk-" not in repr(events)
+
+
+@pytest.mark.requirement("AGENT-LOOP-021.S2")
+@pytest.mark.anyio
+async def test_openai_key_is_reported_and_never_echoed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIMBER_DB", str(tmp_path / "t.db"))
+    monkeypatch.setenv("TIMBER_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-value-123")
+    async with client_for(create_default_app()) as client:
+        response = await client.get("/api/config")
+        assert response.json() == {"provider": "openai", "has_key": True}
+        assert "test-value-123" not in response.text

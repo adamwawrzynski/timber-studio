@@ -7,9 +7,8 @@ be greater than the base (API-VERSION-002.S5).
 import argparse
 import subprocess
 import sys
-from pathlib import Path
-
 import tomllib
+from pathlib import Path
 
 Version = tuple[int, int, int]
 
@@ -23,7 +22,11 @@ def parse_version(text: str) -> Version:
 
 def next_versions(base: str) -> list[str]:
     major, minor, patch = parse_version(base)
-    return [f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0"]
+    return [
+        f"{major}.{minor}.{patch + 1}",
+        f"{major}.{minor + 1}.0",
+        f"{major + 1}.0.0",
+    ]
 
 
 def is_valid_bump(base: str, head: str, *, release: bool = False) -> bool:
@@ -40,14 +43,22 @@ def _base_text(args: argparse.Namespace) -> str:
     if args.base_file:
         return Path(args.base_file).read_text()
     return subprocess.run(
-        ["git", "show", f"{args.base_ref}:pyproject.toml"], cwd=args.repo, check=True, capture_output=True, text=True
+        ["git", "show", f"{args.base_ref}:pyproject.toml"],
+        cwd=args.repo,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-ref", help="git ref holding the PR base, e.g. origin/dev")
-    parser.add_argument("--base-file", help="pyproject.toml of the base (alternative to --base-ref)")
+    parser.add_argument(
+        "--base-ref", help="git ref holding the PR base, e.g. origin/dev"
+    )
+    parser.add_argument(
+        "--base-file", help="pyproject.toml of the base (alternative to --base-ref)"
+    )
     parser.add_argument("--head-file", default="pyproject.toml")
     parser.add_argument("--repo", default=".")
     args = parser.parse_args(argv)

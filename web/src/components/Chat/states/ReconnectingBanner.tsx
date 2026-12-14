@@ -1,10 +1,8 @@
 import { RefreshCw } from "lucide-react";
 import type { StreamStatus } from "../../../api/types";
 import { t } from "../../../i18n/t";
+import { MAX_ATTEMPTS } from "../../../state/useRunStream";
 import "./states.css";
-
-/** Attempt limit shared with the stream client (WEB-FRONTEND-012). */
-export const MAX_ATTEMPTS = 5;
 
 export function ReconnectingBanner({ streamStatus }: { streamStatus: StreamStatus }) {
   if (streamStatus.state !== "reconnecting") return null;

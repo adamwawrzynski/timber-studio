@@ -73,5 +73,18 @@ class ScriptedProvider:
                     ],
                 ),
                 summary,
+                # Only reached when a completion gate asks for a repair (the shelves cut through the uprights).
+                AssistantTurn(
+                    "The shelves overlap the uprights, so I'll replace them with narrower ones.",
+                    [
+                        ToolCall("", "remove_part", {"part_id": f"P-00{i}"})
+                        for i in (4, 5, 6)
+                    ]
+                    + [
+                        part(f"Shelf {i}", [220, 20, 250], [0, y, 0], "#e0c48e")
+                        for i, y in enumerate((300, 600, 900), 1)
+                    ],
+                ),
+                AssistantTurn("The plant stand is ready: 6 parts, about 100 cm tall."),
             ]
         )

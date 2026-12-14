@@ -90,12 +90,12 @@ def find_spec_ids(
             (m.start(), m.group(1)) for m in REQUIREMENT_HEADING.finditer(text)
         ]
 
-        def section_at(position: int) -> str | None:
+        def section_at(position: int, positions=section_positions) -> str | None:
             """The nearest '## <name>' section heading at or before position, or None if
             position comes before any section heading (e.g. a schema with no ## sections at
             all -- every requirement in that case is treated as not-removed)."""
             containing = None
-            for section_start, name in section_positions:
+            for section_start, name in positions:
                 if section_start <= position:
                     containing = name
                 else:

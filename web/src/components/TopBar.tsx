@@ -1,5 +1,7 @@
 import { TreePine } from "lucide-react";
+import type { VerificationAnswer } from "../api/types";
 import { t } from "../i18n/t";
+import { VerdictPill } from "../verification/VerdictPill";
 import "./TopBar.css";
 
 const TABS = [
@@ -8,7 +10,23 @@ const TABS = [
   { id: "analysis", label: "topbar.tab.analysis", available: false },
 ] as const;
 
-export function TopBar({ projectName, revisionNumber }: { projectName: string | null; revisionNumber: number | null }) {
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function VerificationChip({ answer }: { answer: VerificationAnswer }) {
+  const { report } = answer;
+  if (report === null) return <VerdictPill verdict="none" />;
+  return answer.stale ? <VerdictPill verdict="stale" revision={report.revision_number} /> : <VerdictPill verdict={report.verdict} />;
+}
+
+export function TopBar({
+  projectName,
+  revisionNumber,
+  verification,
+}: {
+  projectName: string | null;
+  revisionNumber: number | null;
+  verification?: VerificationAnswer | null;
+}) {
   return (
     <header className="topbar">
       <div className="topbar__brand">
@@ -32,7 +50,12 @@ export function TopBar({ projectName, revisionNumber }: { projectName: string | 
         ))}
       </div>
       {revisionNumber !== null && (
-        <span className="topbar__revision">{t("topbar.revision", { n: String(revisionNumber).padStart(2, "0") })}</span>
+        <span className="topbar__revision">{t("topbar.revision", { n: pad(revisionNumber) })}</span>
+      )}
+      {revisionNumber !== null && (
+        <span role="status" aria-label={t("topbar.verification")} className="topbar__verification">
+          {verification && <VerificationChip answer={verification} />}
+        </span>
       )}
     </header>
   );

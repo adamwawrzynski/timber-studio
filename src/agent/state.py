@@ -22,6 +22,9 @@ class HandleProjectState:
         revision = self._handle.current_revision()
         return list(revision.parts) if revision else []
 
+    def current_revision(self) -> Revision | None:
+        return self._handle.current_revision()
+
     def add_part(
         self, spec: NewPart, *, run_id: str, summary: str
     ) -> tuple[Part, Revision]:

@@ -2,6 +2,8 @@
 # Starts the backend (uvicorn :8000) and the frontend (Vite :5173) together; Ctrl+C stops both.
 # Usage: scripts/dev.sh        (scripted provider, no API key needed)
 #        TIMBER_PROVIDER=anthropic ANTHROPIC_API_KEY=... scripts/dev.sh
+#        TIMBER_PROVIDER=openai OPENAI_API_KEY=... [TIMBER_MODEL=gpt-4.1-mini] scripts/dev.sh
+# Optional: TIMBER_VERIFY=off skips the verification gate; TIMBER_WARMUP=off skips the background CadQuery import.
 # Open http://127.0.0.1:5173 — Vite proxies /api to the backend.
 set -euo pipefail
 cd "$(dirname "$0")/.."

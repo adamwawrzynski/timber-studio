@@ -113,9 +113,12 @@ class Store:
     # revisions
     def allocate_part_id(self, project_id: str) -> str:
         with self._db:
-            (n,) = self._db.execute(
+            row = self._db.execute(
                 "SELECT next_part_seq FROM projects WHERE id = ?", (project_id,)
             ).fetchone()
+            if row is None:
+                raise KeyError(project_id)
+            (n,) = row
             self._db.execute(
                 "UPDATE projects SET next_part_seq = ? WHERE id = ?",
                 (n + 1, project_id),
@@ -125,6 +128,8 @@ class Store:
     def create_revision(
         self, project_id: str, run_id: str | None, summary: str, parts: list[Part]
     ) -> Revision:
+        if self.get_project(project_id) is None:
+            raise KeyError(project_id)
         with self._db:
             (number,) = self._db.execute(
                 "SELECT COALESCE(MAX(number), 0) + 1 FROM revisions WHERE project_id = ?",

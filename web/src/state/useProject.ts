@@ -179,6 +179,7 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
     alert,
     sending,
     running: activeRunId !== null,
+    finishedRuns: data ? Object.values(data.statuses).filter((s) => s !== "running").length : 0,
     send,
     cancel,
     reportRun,

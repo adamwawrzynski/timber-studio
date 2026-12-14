@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "cadquery>=2.8,<3",
     "fastapi>=0.168.0",
     "pydantic>=2.14.4",
     "uvicorn>=0.56.0",
@@ -14,11 +15,15 @@ dependencies = [
 anthropic = [
     "anthropic>=2.20.0",
 ]
+openai = [
+    "openai>=2.0.0",
+]
 
 [dependency-groups]
 dev = [
     "anthropic>=2.20.0",
     "httpx>=0.29.0",
+    "openai>=2.0.0",
     "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",

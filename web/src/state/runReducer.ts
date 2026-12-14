@@ -98,13 +98,5 @@ export function reduce(state: RunView, event: AgentEvent): RunView {
 export const foldEvents = (runId: string, events: AgentEvent[]): RunView =>
   events.reduce(reduce, initialRunState(runId));
 
-const MAX_SUMMARY = 60;
-
-export function summarizeOutput(output: Record<string, unknown>): string {
-  if (typeof output.summary === "string") return output.summary;
-  const json = JSON.stringify(output);
-  return json.length > MAX_SUMMARY ? `${json.slice(0, MAX_SUMMARY - 1)}…` : json;
-}
-
 export const runDurationMs = (run: RunView): number | null =>
   run.startedAt && run.finishedAt ? Date.parse(run.finishedAt) - Date.parse(run.startedAt) : null;

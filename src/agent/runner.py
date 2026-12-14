@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from src.agent.loop import run_agent
+from src.agent.ports import CompletionGate
 from src.agent.providers.base import LLMProvider, ProviderUnavailable
 from src.agent.state import HandleProjectState, ProjectHandle
 from src.agent.tools import Tool
@@ -23,6 +24,7 @@ def make_runner(
     provider_factory: Callable[[], LLMProvider],
     tools: list[Tool],
     budget: Budget | None = None,
+    gate: CompletionGate | None = None,
 ) -> Callable[[Any], Awaitable[None]]:
     async def runner(ctx: RunContextLike) -> None:
         try:
@@ -51,6 +53,7 @@ def make_runner(
             emit=ctx.emit,
             budget=budget or Budget(),
             cancelled=ctx.cancelled,
+            gate=gate,
         )
 
     return runner

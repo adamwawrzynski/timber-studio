@@ -3,8 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { fixtures } from "../api/fixtures";
 import { createFakeFeed, Harness } from "../components/Chat/testHarness";
+import { viewFromEvents } from "../components/Chat/testRunView";
+import type { Revision } from "../api/types";
 import { fakeApi, memoryStorage, notFound } from "../components/Chat/testApi";
+import { Viewport } from "../viewport/Viewport";
 import { useProject } from "./useProject";
+
+vi.mock("@react-three/fiber", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@react-three/fiber")>()),
+  Canvas: () => <div data-testid="canvas" />,
+}));
 
 describe("project bootstrap", () => {
   it("[WEB-FRONTEND-002.S1] first visit creates a project and shows its name", async () => {
@@ -60,5 +68,35 @@ describe("send with part context", () => {
     await act(async () => void (await result.current.send("make it thicker", "P-001")));
     expect(api.startRun).toHaveBeenCalledWith(fixtures.project.id, "@P-001 make it thicker");
     expect(result.current.transcript.some((i) => i.kind === "user" && i.message.text === "@P-001 make it thicker")).toBe(true);
+  });
+});
+
+describe("revision swap", () => {
+  it("[WEB-FRONTEND-009.S3] keeps the old revision until the new fetch resolves and on failure raises the revision alert", async () => {
+    const rev = (number: number): Revision => ({ ...fixtures.revision3Parts, id: `rev-${number}`, number });
+    let resolve2!: (r: Revision) => void;
+    const api = fakeApi({
+      listRuns: vi.fn(async () => []),
+      getMessages: vi.fn(async () => []),
+      getProject: vi.fn(async () => ({ project: fixtures.project, current_revision: rev(1) })),
+      getRevision: vi.fn((_id: string, n: number): Promise<Revision> => (n === 2 ? new Promise((res) => (resolve2 = res)) : Promise.reject(new Error("boom")))),
+    });
+    const { result } = renderHook(() => useProject(api, memoryStorage({ "timber.projectId": fixtures.project.id })));
+    await waitFor(() => expect(result.current.currentRevision?.number).toBe(1));
+    const runWith = (n: number) => ({ ...viewFromEvents("r", []), revisions: [{ id: `rev-${n}`, number: n, summary: "", stepId: "s", partsChanged: [] }] });
+
+    act(() => result.current.reportRun(runWith(2)));
+    expect(result.current.currentRevision?.number).toBe(1); // still revision 1 while request 2 is pending
+    await act(async () => resolve2(rev(2)));
+    expect(result.current.currentRevision?.number).toBe(2);
+    expect(result.current.alert).toBeNull();
+
+    act(() => result.current.reportRun(runWith(3)));
+    await waitFor(() => expect(result.current.alert).toBe("Could not load the latest revision."));
+    expect(result.current.currentRevision?.number).toBe(2); // failure keeps revision 2
+
+    const noop = () => {};
+    render(<Viewport parts={[]} selectedId={null} onSelect={noop} onClear={noop} revisionError />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the new revision");
   });
 });

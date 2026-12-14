@@ -16,7 +16,7 @@ class _Payload(BaseModel):
 
 class RunStartedPayload(_Payload):
     user_message_id: str
-    provider: Literal["scripted", "anthropic"]
+    provider: Literal["scripted", "anthropic", "openai"]
     model: str
 
 

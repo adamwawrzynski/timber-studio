@@ -1,7 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { verificationReport } from "../api/fixtures";
+import { useVerification, type VerificationApi } from "../verification/useVerification";
 import { Chat } from "./Chat/Chat";
 import { TopBar } from "./TopBar";
 
@@ -59,5 +61,32 @@ describe("app shell", () => {
     await user.click(assembly);
     expect(screen.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true");
     expect(assembly).toHaveAttribute("aria-selected", "false");
+  });
+
+  describe("verification chip", () => {
+    function Bar({ api, rev }: { api: VerificationApi; rev: number | null }) {
+      const verification = useVerification(api, "project-1", rev, 0);
+      return <TopBar projectName="Plant stand" revisionNumber={rev} verification={verification} />;
+    }
+
+    it("[WEB-FRONTEND-034.S1] a current report shows its verdict next to the revision inside a status region", async () => {
+      const getVerification = vi.fn(async () => ({ revision_number: 6, report: verificationReport(), stale: false }));
+      render(<Bar api={{ getVerification }} rev={6} />);
+      const status = await screen.findByRole("status");
+      expect(await within(status).findByText("Pass")).toBeInTheDocument();
+      expect(screen.getByText("Rev.06")).toBeInTheDocument();
+      expect(screen.getByText("Rev.06").compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("[WEB-FRONTEND-034.S3] no report shows Not verified; no revision shows no chip and asks nothing", async () => {
+      const getVerification = vi.fn(async () => ({ revision_number: 6, report: null, stale: false }));
+      const first = render(<Bar api={{ getVerification }} rev={6} />);
+      expect(await screen.findByText("Not verified")).toBeInTheDocument();
+      first.unmount();
+      getVerification.mockClear();
+      render(<Bar api={{ getVerification }} rev={null} />);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(getVerification).not.toHaveBeenCalled();
+    });
   });
 });

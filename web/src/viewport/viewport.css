@@ -73,6 +73,15 @@
   color: var(--ink-muted);
   cursor: pointer;
 }
+.selection-card__ask {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  cursor: pointer;
+}
 .selection-card__id {
   font-family: var(--font-mono);
   color: var(--ink-muted);

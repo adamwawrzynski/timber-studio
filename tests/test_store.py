@@ -162,3 +162,29 @@ def test_revisions_are_immutable_snapshots(store: Store) -> None:
     assert store.get_revision(pid, 9) is None
     summaries = store.list_revisions(pid)
     assert [s.parts_count for s in summaries] == [1, 2]
+
+
+@pytest.mark.requirement("BACKEND-API-020.S1")
+def test_append_event_to_unknown_run(store: Store) -> None:
+    with pytest.raises(KeyError):
+        store.append_event("nope", "assistant.delta", delta())
+    assert store.list_events("nope") == []
+
+
+@pytest.mark.requirement("BACKEND-API-020.S2")
+def test_list_events_of_unknown_run_is_empty(store: Store) -> None:
+    assert store.list_events("nope") == []
+    assert store.list_events("nope", after=3) == []
+
+
+@pytest.mark.requirement("BACKEND-API-023.S1")
+def test_revision_for_unknown_project(store: Store) -> None:
+    with pytest.raises(KeyError):
+        store.create_revision("nope", None, "orphan", [])
+    assert store.current_revision("nope") is None
+
+
+@pytest.mark.requirement("BACKEND-API-023.S2")
+def test_part_id_for_unknown_project(store: Store) -> None:
+    with pytest.raises(KeyError):
+        store.allocate_part_id("nope")

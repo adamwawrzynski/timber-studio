@@ -1,6 +1,6 @@
 """Tool registry: typed pydantic inputs, JSON schema derived from the same model."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -25,7 +25,7 @@ class Tool:
     name: str
     description: str
     input_model: type[BaseModel]
-    run: Callable[[Any, ToolContext], dict[str, Any]]
+    run: Callable[[Any, ToolContext], dict[str, Any] | Awaitable[dict[str, Any]]]
 
     def spec(self) -> ToolSpec:
         return ToolSpec(

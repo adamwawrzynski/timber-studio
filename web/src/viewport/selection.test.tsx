@@ -41,6 +41,14 @@ describe("selection", () => {
     expect(screen.queryByText("P-002")).not.toBeInTheDocument();
   });
 
+  it("the selection card's Ask about this button calls onAsk", async () => {
+    const onAsk = vi.fn();
+    const noop = () => {};
+    render(<Viewport parts={parts} selectedId="P-002" onSelect={noop} onClear={noop} onAsk={onAsk} revisionError={false} />);
+    await userEvent.click(screen.getByRole("button", { name: "Ask about this" }));
+    expect(onAsk).toHaveBeenCalledTimes(1);
+  });
+
   it("outlines only the selected part", async () => {
     const noop = () => {};
     const renderer = await ReactThreeTestRenderer.create(

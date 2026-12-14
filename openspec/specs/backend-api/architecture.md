@@ -1,7 +1,7 @@
 # backend-api — Code Paths
 
 Diagram of `src/domain/events.py`, `src/store/sqlite.py`, `src/api/app.py`, `src/api/manager.py`, `src/api/routes.py`,
-annotated with the requirement IDs from `spec.md` that cover each path. One diagram per function/class that has branching
+`src/api/geometry_routes.py`, `src/api/verification_routes.py`, annotated with the requirement IDs from `spec.md` that cover each path. One diagram per function/class that has branching
 logic, in source order. Left out as pass-through or data-only: `src/domain/models.py` (pydantic models; `Part` validation is
 BACKEND-API-001.S1/S2), `src/api/runs.py` (`Settings`, `RunContext`, `ProjectHandle`, `AgentRunner` types), `_Handle` in
 `manager.py` (delegates to `Store`), and the route functions `health` (BACKEND-API-004.S1), `create_project`
@@ -62,9 +62,13 @@ flowchart TD
     end
 
     subgraph revs["allocate_part_id / create_revision / get_revision / current_revision"]
-        r1(["allocate_part_id"]) --> r2["read next_part_seq, store +1"]
+        r1(["allocate_part_id"]) --> r1a{"project row exists?"}
+        r1a -- "no" --> r1b(["raise KeyError(project_id), no row changed"])
+        r1a -- "yes" --> r2["read next_part_seq, store +1"]
         r2 --> r3(["return P-nnn, never reused"])
-        r4(["create_revision"]) --> r5["number = MAX(number) + 1 per project; INSERT parts_json snapshot"]
+        r4(["create_revision"]) --> r4a{"project exists?"}
+        r4a -- "no" --> r4b(["raise KeyError(project_id), no revision stored"])
+        r4a -- "yes" --> r5["number = MAX(number) + 1 per project; INSERT parts_json snapshot"]
         r5 --> r6(["return Revision"])
         r7(["get_revision / current_revision"]) --> r8{"row found?"}
         r8 -- "no" --> r9(["return None"])
@@ -90,6 +94,10 @@ flowchart TD
     req3c[["BACKEND-API-003"]]
     req3d[["BACKEND-API-003"]]
     req6[["BACKEND-API-006"]]
+    req20a[["BACKEND-API-020"]]
+    req20b[["BACKEND-API-020"]]
+    req23a[["BACKEND-API-023"]]
+    req23b[["BACKEND-API-023"]]
     i4 -.->|"BACKEND-API-002<br/>S3 Events survive reopening the database"| req2a
     a12 -.->|"BACKEND-API-002<br/>S1 Sequence numbers are gap-free per run"| req2b
     a8 -.->|"BACKEND-API-002<br/>S4 Invalid event is not stored"| req2c
@@ -99,6 +107,10 @@ flowchart TD
     r3 -.->|"BACKEND-API-003<br/>S4 Part ids are never reused"| req3a
     r6 -.->|"BACKEND-API-003<br/>S3 Revision numbers per project"| req3b
     r10 -.->|"BACKEND-API-003<br/>S5 Stored revisions are immutable snapshots"| req3c
+    a3 -.->|"BACKEND-API-020<br/>S1 Append to an unknown run"| req20a
+    l3 -.->|"BACKEND-API-020<br/>S2 List events of an unknown run"| req20b
+    r1b -.->|"BACKEND-API-023<br/>S2 Part id for an unknown project"| req23b
+    r4b -.->|"BACKEND-API-023<br/>S1 Revision for an unknown project"| req23a
     u5 -.->|"BACKEND-API-003<br/>S6 Runs are listed oldest first with their status"| req3d
     u9 -.->|"BACKEND-API-006<br/>S5 A finished run frees the project"| req6
 ```
@@ -107,14 +119,20 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    c1(["create_app(db_path, settings, runner, cancel_grace_s)"]) --> c2["settings = settings or Settings()"]
+    c1(["create_app(db_path, settings, runner, cancel_grace_s, kernel)"]) --> c2["settings = settings or Settings()"]
     c2 --> c3["Store(db_path); RunManager(store, settings, runner, grace)"]
     c3 --> c4["manager.recover_interrupted()"]
     c4 --> c5["include_router(router, prefix /api)"]
-    c5 --> c6(["FastAPI app"])
+    c5 --> c6["include_router(make_geometry_router(store, kernel), prefix /api)"]
+    c6 --> c7["include_router(make_verification_router(store), prefix /api)"]
+    c7 --> c8(["FastAPI app"])
 
     req8[["BACKEND-API-008"]]
     c4 -.->|"BACKEND-API-008<br/>S5 Interrupted runs are closed on startup"| req8
+    reqg[["GEOMETRY-007"]]
+    c6 -.->|"GEOMETRY-007<br/>S3 No usable kernel (kernel=None is mounted, answers 503)"| reqg
+    reqv[["VERIFY-008"]]
+    c7 -.->|"VERIFY-008<br/>S2 The endpoint returns the report of the current revision"| reqv
 ```
 
 ## `RunManager` (`src/api/manager.py`)
@@ -205,6 +223,9 @@ flowchart TD
     req11b[["BACKEND-API-011"]]
     req11c[["BACKEND-API-011"]]
     req11d[["BACKEND-API-011"]]
+    req22a[["BACKEND-API-022"]]
+    req22b[["BACKEND-API-022"]]
+    req22c[["BACKEND-API-022"]]
     s5 -.->|"BACKEND-API-007<br/>S1 run.started comes first"| req7a
     e8 -.->|"BACKEND-API-007<br/>S2 Persisted before published"| req7b
     e6 -.->|"BACKEND-API-007<br/>S3 Assistant message is stored in the chat"| req7c
@@ -220,6 +241,9 @@ flowchart TD
     w7 -.->|"BACKEND-API-011<br/>S2 Unresponsive runner is cancelled by the backend"| req11b
     f3 -.->|"BACKEND-API-011<br/>S5 Runner finishes itself during forced cancel"| req11c
     q3 -.->|"BACKEND-API-011<br/>S3 Cancel after finish is a no-op"| req11d
+    q3 -.->|"BACKEND-API-022<br/>S1 Running in the database but not in this process"| req22a
+    w9 -.->|"BACKEND-API-022<br/>S2 Runner cancelled from outside"| req22b
+    f3 -.->|"BACKEND-API-022<br/>S3 ensure_finished on an unknown run"| req22c
 ```
 
 ## `_project_or_404` (`src/api/routes.py`; `_run_or_404` has the same shape)
@@ -242,16 +266,19 @@ flowchart TD
 flowchart TD
     k1(["GET /config"]) --> k2{"provider is scripted?"}
     k2 -- "yes" --> k3(["has_key = true"])
-    k2 -- "no" --> k4{"api_key set?"}
+    k2 -- "no (anthropic or openai)" --> k4{"api_key set?"}
     k4 -- "yes" --> k5(["has_key = true, key itself never returned"])
     k4 -- "no" --> k6(["has_key = false"])
 
     req4a[["BACKEND-API-004"]]
     req4b[["BACKEND-API-004"]]
     req4c[["BACKEND-API-004"]]
+    req21k[["AGENT-LOOP-021"]]
     k3 -.->|"BACKEND-API-004<br/>S2 Scripted provider config"| req4a
     k6 -.->|"BACKEND-API-004<br/>S3 Anthropic without a key"| req4b
     k5 -.->|"BACKEND-API-004<br/>S4 Anthropic with a key never leaks it"| req4c
+    k6 -.->|"AGENT-LOOP-021 (OpenAI)<br/>S1 OpenAI without a key fails the run cleanly"| req21k
+    k5 -.->|"AGENT-LOOP-021 (OpenAI)<br/>S2 Key present is reported"| req21k
 ```
 
 ## `get_revision` (`src/api/routes.py`)
@@ -328,7 +355,7 @@ flowchart TD
     z5 -- "yes" --> z7{"after given?"}
     z7 -- "no" --> z8{"Last-Event-ID is digits?"}
     z8 -- "yes" --> z9["resume point = Last-Event-ID"]
-    z8 -- "no" --> z10["resume point = 0"]
+    z8 -- "no (absent or not a non-negative integer)" --> z10["resume point = 0, no error"]
     z7 -- "yes" --> z11["resume point = after (takes precedence)"]
     z9 --> z12
     z10 --> z12
@@ -351,19 +378,102 @@ flowchart TD
     req10c[["BACKEND-API-010"]]
     req10d[["BACKEND-API-010"]]
     req10e[["BACKEND-API-010"]]
+    req21[["BACKEND-API-021"]]
     z15 -.->|"BACKEND-API-010<br/>S1 Replay of a finished run"| req10a
     z11 -.->|"BACKEND-API-010<br/>S2 Resume with after"| req10b
     z9 -.->|"BACKEND-API-010<br/>S3 Resume with Last-Event-ID"| req10c
+    z10 -.->|"BACKEND-API-021<br/>S1 Non-numeric header"| req21
     z17 -.->|"BACKEND-API-010<br/>S4 Live delivery without gaps or duplicates"| req10d
     z3 -.->|"BACKEND-API-010<br/>S5 Unknown run and invalid after"| req10e
     z6 -.->|"BACKEND-API-010<br/>S5 Unknown run and invalid after"| req10e
 ```
 
+## `make_geometry_router` / `model_glb` (`src/api/geometry_routes.py`)
+
+Mounted by `create_app`; the kernel and the GLB writer belong to the `geometry` capability (`_export_glb` calls `export_glb`).
+
+```mermaid
+flowchart TD
+    g1(["GET /projects/{id}/revisions/{n}/model.glb"]) --> g2{"store.get_project is None?"}
+    g2 -->|"yes"| g3["404 project not found"]
+    g2 -->|"no"| g4{"store.get_revision is None?"}
+    g4 -->|"yes"| g5["404 revision not found"]
+    g4 -->|"no"| g6{"kernel is None?"}
+    g6 -->|"yes"| g7["503 no geometry kernel is configured"]
+    g6 -->|"no"| g8["async with lock (one build at a time)"]
+    g8 --> g9{"cache hit for revision.id?"}
+    g9 -->|"yes"| g14["Response(glb, model/gltf-binary, Cache-Control immutable)"]
+    g9 -->|"no"| g10["await to_thread(build_glb): kernel.build + export_glb"]
+    g10 --> g11{"KernelUnavailable?"}
+    g11 -->|"yes"| g12["503 geometry kernel unavailable"]
+    g11 -->|"no"| g13["cache[revision.id] = glb; evict oldest beyond 32"]
+    g13 --> g14
+
+    r7a[["GEOMETRY-007"]]
+    r7b[["GEOMETRY-007"]]
+    r7c[["GEOMETRY-007"]]
+    r7d[["GEOMETRY-007"]]
+    r8[["GEOMETRY-008"]]
+    g3 -.->|"GEOMETRY-007<br/>S2 Unknown project or revision"| r7a
+    g5 -.->|"GEOMETRY-007<br/>S2 Unknown project or revision"| r7a
+    g7 -.->|"GEOMETRY-007<br/>S3 No usable kernel"| r7b
+    g12 -.->|"GEOMETRY-007<br/>S3 No usable kernel"| r7b
+    g14 -.->|"GEOMETRY-007<br/>S1 A revision's model is returned"| r7c
+    g9 -.->|"GEOMETRY-007<br/>S4 The model is generated once per revision"| r7d
+    g10 -.->|"GEOMETRY-008<br/>S1 Other requests are served while the kernel is busy"| r8
+```
+
+## `latest_report` (`src/api/verification_routes.py`)
+
+```mermaid
+flowchart TD
+    l1(["latest_report(store, project_id)"]) --> l2["for run in reversed(list_runs)"]
+    l2 --> l3["names = step_id to name from step.started events"]
+    l3 --> l4["for event in reversed(events)"]
+    l4 --> l5{"step.finished, status ok and name is verify_design?"}
+    l5 -->|"no"| l4
+    l5 -->|"yes"| l6{"output validates as VerificationReport?"}
+    l6 -->|"yes"| l7(["return report"])
+    l6 -->|"ValidationError"| l4
+    l4 -->|"events exhausted"| l2
+    l2 -->|"runs exhausted"| l8(["return None"])
+
+    r8a[["VERIFY-008"]]
+    r8b[["VERIFY-008"]]
+    l7 -.->|"VERIFY-008<br/>S2 The endpoint returns the report of the current revision"| r8a
+    l6 -.->|"VERIFY-008<br/>S5 Malformed or failed verification steps are ignored"| r8b
+    l5 -.->|"VERIFY-008<br/>S5 Malformed or failed verification steps are ignored"| r8b
+    l8 -.->|"VERIFY-008<br/>S4 No report and unknown project"| r8a
+```
+
+## `get_verification` (`src/api/verification_routes.py`)
+
+```mermaid
+flowchart TD
+    v1(["GET /projects/{id}/verification"]) --> v2{"store.get_project is None?"}
+    v2 -->|"yes"| v3["404 project not found"]
+    v2 -->|"no"| v4["current = store.current_revision; report = latest_report"]
+    v4 --> v5{"report and current both present?"}
+    v5 -->|"yes"| v6["report = mark_stale(report, current.id)"]
+    v5 -->|"no"| v7["report left as is"]
+    v6 --> v8["answer: revision_number or null, report or null, stale"]
+    v7 --> v8
+    v8 --> v9(["200 JSON"])
+
+    r8c[["VERIFY-008"]]
+    v3 -.->|"VERIFY-008<br/>S4 No report and unknown project"| r8c
+    v6 -.->|"VERIFY-008<br/>S3 A newer revision invalidates the stored report"| r8c
+    v9 -.->|"VERIFY-008<br/>S2 The endpoint returns the report of the current revision"| r8c
+    v7 -.->|"VERIFY-008<br/>S4 No report and unknown project"| r8c
+```
+
 ## Known gaps
 
-- `Store` / `append_event` (unknown run raises `KeyError`) has no requirement or scenario in `spec.md`.
-- `Store` / `list_events` (unknown run returns an empty list) and `allocate_part_id` / `create_revision` (no check that the project exists, an unknown project fails with a raw error or stores an orphan revision) have no requirement; only the routes guard with 404.
-- `RunManager` / `_run_runner` (runner task cancelled by something other than the backend's cancel flag is reported as `cancelled`) has no scenario.
-- `RunManager` / `ensure_finished` (run missing: silently returns) has no requirement.
-- `RunManager` / `request_cancel` (run is `running` but has no cancel flag in this process: returns False, route answers 200) has no scenario.
-- `stream_events` (non-numeric `Last-Event-ID` silently treated as 0) is not specified; BACKEND-API-010 only covers a numeric header.
+- `Store` / `get_revision` and `current_revision` return `None` for an unknown project or number (`r9`); only the routes' 404 mapping is specified (BACKEND-API-005).
+- `Store` / `create_run`, `add_message` and `active_run_id` do not check that the project exists; only the routes guard with 404, and BACKEND-API-023 covers just `allocate_part_id` and `create_revision`.
+- `stream_events` / a `Last-Event-ID` made of non-ASCII digits is accepted by `str.isdigit()` and would fail `int()`; BACKEND-API-021 covers only an ASCII non-numeric value.
+- `config` / `has_key` for provider `openai` is specified in AGENT-LOOP-021, not in BACKEND-API-004 (which names only scripted and Anthropic).
+- `model_glb` / a `GeometryError` raised by `kernel.build` is not caught, so it surfaces as a 500; GEOMETRY-007.S3 maps only `KernelUnavailable` to 503.
+- `model_glb` / the 32-entry cache bound (`popitem(last=False)`) has no scenario; GEOMETRY-007.S4 covers only generation once per revision.
+- `get_verification` / a project with a stored report but no revision returns the report unmarked with `revision_number: null`; VERIFY-008 does not specify this case (a real run cannot produce it).
+- `latest_report` / events that fail `VerificationReport` validation are skipped silently; VERIFY-008.S5 covers a failed or malformed step, not which older report wins afterwards.

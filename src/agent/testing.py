@@ -17,6 +17,9 @@ class InMemoryProjectState:
     def current_parts(self) -> list[Part]:
         return list(self.parts)
 
+    def current_revision(self) -> Revision | None:
+        return self.revisions[-1] if self.revisions else None
+
     def _commit(self, run_id: str, summary: str) -> Revision:
         number = len(self.revisions) + 1
         rev = Revision(

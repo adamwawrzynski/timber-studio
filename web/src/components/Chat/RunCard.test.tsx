@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { fixtures } from "../../api/fixtures";
+import { fixtures, verificationReport } from "../../api/fixtures";
 import type { AgentEvent } from "../../api/types";
 import { RunCard } from "./RunCard";
 import { StatusBadge } from "./StatusBadge";
@@ -69,5 +69,51 @@ describe("status badge", () => {
     });
     expect(labels.every((l) => l.length > 0)).toBe(true);
     expect(new Set(labels).size).toBe(4);
+  });
+
+  const verifyEvents = (stepId: string, report: object, rest: object = {}): AgentEvent[] => [
+    ev(2, 10, { type: "step.started", payload: { step_id: stepId, kind: "check", name: "verify_design", phase: null, input: {} } }),
+    ev(3, 20, { type: "step.finished", payload: { step_id: stepId, status: "ok", output: report, duration_ms: 5, error: null, ...rest } }),
+  ];
+  const started = ev(1, 0, { type: "run.started", payload: { user_message_id: "m1", provider: "scripted", model: "s" } });
+
+  it("[WEB-FRONTEND-032.S1] the verdict pill appears next to the summary and the line still opens the drawer", async () => {
+    const opened: string[] = [];
+    const report = verificationReport({ summary: "PASS - 4 of 4 required checks passed" });
+    render(<RunCard run={viewFromEvents("run-1", [started, ...verifyEvents("v1", report)])} number={1} onOpenStep={(s) => opened.push(s.id)} />);
+    const line = screen.getByRole("button", { name: /verify_design/ });
+    expect(line).toHaveTextContent("PASS - 4 of 4 required checks passed");
+    expect(within(line).getByText("Pass")).toBeInTheDocument();
+    expect(within(line).getByText("ok")).toBeInTheDocument();
+    line.click();
+    expect(opened).toEqual(["v1"]);
+  });
+
+  it("[WEB-FRONTEND-032.S2] repair then pass in one run keeps each line's own verdict", () => {
+    const repair = verificationReport({ verdict: "REPAIR", revision_number: 5, summary: "REPAIR - part_interference: overlap" });
+    const pass = verificationReport({ revision_number: 6 });
+    card([started, ...verifyEvents("v1", repair), ...verifyEvents("v2", pass).map((e, i) => ({ ...e, seq: 4 + i }))]);
+    const lines = screen.getAllByRole("button", { name: /verify_design/ });
+    expect(lines).toHaveLength(2);
+    expect(within(lines[0]!).getByText("Needs repair")).toBeInTheDocument();
+    expect(within(lines[1]!).getByText("Pass")).toBeInTheDocument();
+    expect(within(lines[0]!).queryByText("Stale")).toBeNull();
+  });
+
+  it("[WEB-FRONTEND-032.S3] running, errored and ordinary steps have no pill", () => {
+    card([
+      started,
+      ev(2, 10, { type: "step.started", payload: { step_id: "r", kind: "check", name: "verify_design", phase: null, input: {} } }),
+      ev(3, 20, { type: "step.started", payload: { step_id: "e", kind: "check", name: "verify_design", phase: null, input: {} } }),
+      ev(4, 30, { type: "step.finished", payload: { step_id: "e", status: "error", output: null, duration_ms: 3, error: "RuntimeError" } }),
+      ev(5, 40, { type: "step.started", payload: { step_id: "a", kind: "tool", name: "add_part", phase: null, input: {} } }),
+      ev(6, 50, { type: "step.finished", payload: { step_id: "a", status: "ok", output: { summary: "Added P-001 Leg" }, duration_ms: 4, error: null } }),
+    ]);
+    const [running, errored] = screen.getAllByRole("button", { name: /verify_design/ });
+    const ordinary = screen.getByRole("button", { name: /add_part/ });
+    for (const line of [running!, errored!, ordinary]) expect(line.querySelector(".status--inconclusive, .status--stale")).toBeNull();
+    for (const line of [running!, errored!, ordinary]) expect(within(line).queryByText(/^(Pass|Needs repair|Inconclusive|Stale|Not verified)$/)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("RuntimeError");
+    expect(running).toHaveTextContent("running");
   });
 });

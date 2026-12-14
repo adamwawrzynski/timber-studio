@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixtures } from "../api/fixtures";
 import type { AgentEvent } from "../api/types";
-import { foldEvents, initialRunState, reduce, runDurationMs, summarizeOutput } from "./runReducer";
+import { foldEvents, initialRunState, reduce, runDurationMs } from "./runReducer";
 
 const { success, errorStep, budgetExceeded } = fixtures.run;
 
@@ -54,13 +54,5 @@ describe("runReducer", () => {
     expect(runDurationMs(run)).toBe(
       Date.parse(budgetExceeded.events.at(-1)!.ts) - Date.parse(budgetExceeded.events[0]!.ts),
     );
-  });
-
-  it("summarizeOutput prefers output.summary and truncates compact JSON to 60 chars", () => {
-    expect(summarizeOutput({ summary: "added P-001" })).toBe("added P-001");
-    const long = summarizeOutput({ text: "x".repeat(200) });
-    expect(long).toHaveLength(60);
-    expect(long.endsWith("…")).toBe(true);
-    expect(summarizeOutput({ a: 1 })).toBe('{"a":1}');
   });
 });

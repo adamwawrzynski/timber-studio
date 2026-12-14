@@ -2,7 +2,7 @@
 
 Generated from the code in `web/src/`, annotated with requirement/scenario IDs from `spec.md`. Regenerated on each run; put manual notes in the spec's requirement text.
 
-Not diagrammed (purely presentational, no branches beyond rendering props): `UserMessage`, `SelectionCard`, `ReconnectingBanner` (a single `attempt`/`MAX_ATTEMPTS` label), `TopBar` tab rendering, `ViewportControls`, `sceneTheme`, CSS/token files. WEB-FRONTEND-019 (coverage scanner) lives in `scripts/check_requirement_coverage.py`, outside `web/src`.
+Not diagrammed (purely presentational, no branches beyond rendering props): `UserMessage`, `ReconnectingBanner` (a single `attempt`/`MAX_ATTEMPTS` label, `MAX_ATTEMPTS` imported from `state/useRunStream.ts`), `TopBar` tab rendering (its verification chip is diagrammed below), `ViewportControls`, `sceneTheme`, CSS/token files. WEB-FRONTEND-019 (coverage scanner) lives in `scripts/check_requirement_coverage.py`, outside `web/src`.
 
 ## api/sse.ts — `parseFrame`
 
@@ -70,7 +70,7 @@ flowchart TD
     D -->|"assistant.delta"| F["append to streaming text"]
     D -->|"assistant.message"| G["finalise text as message"]
     D -->|"step.started"| H["add step running"]
-    D -->|"step.finished"| I["close step, summarizeOutput"]
+    D -->|"step.finished"| I["close step: status, output, error, duration"]
     D -->|"revision.created"| J["add revision, set latest number"]
     D -->|"run.finished"| K["status completed / failed / cancelled / budget"]
     D -->|"unknown"| L["ignore, keep seq"]
@@ -139,6 +139,9 @@ flowchart TD
     W -->|"409 run in flight"| Y(["alert: run in progress, keep draft"])
     W -->|other| Z(["alert = describe(err), keep draft"])
 
+    FR(["finishedRuns"]) --> FS["count of statuses that are not 'running'"]
+    FS --> FT(["App passes it to useVerification: a run ending refetches the chip"])
+
     CA(["cancel()"]) --> CB["POST cancel"]
     CB --> CC{"error?"}
     CC -->|yes| CD(["alert = describe(err)"])
@@ -153,6 +156,7 @@ flowchart TD
     Y -.->|"WEB-FRONTEND-003\nScenario: 409 handled"| R3
     Z -.->|"WEB-FRONTEND-003\nScenario: other failure keeps draft"| R3
     CC -.->|"WEB-FRONTEND-014\nScenario: cancel / failed alert"| R14[[WEB-FRONTEND-014]]
+    FT -.->|"WEB-FRONTEND-034\nScenario S4 a run ending refreshes the chip"| R34[[WEB-FRONTEND-034]]
     U -.->|"GAP: no scenario"| GAP3[[gap]]
     CD -.->|"GAP: cancel error path has no scenario"| GAP3
 ```
@@ -185,12 +189,18 @@ flowchart TD
     K -->|yes| L["BudgetCallout"]
     B --> M["Chat + Viewport + StepDrawer"]
     M --> N["selection chip '@id name' sent as context"]
+    B --> U["useVerification(verificationApi, project.id, currentRevision.number, finishedRuns)"]
+    U --> TB["TopBar verification={answer}: chip beside Rev.NN"]
+    M --> Q{"Viewport onAsk?"}
+    Q -->|yes| R["setDraft({text: 'Tell me about this part.'}); composer text replaced and focused, nothing sent"]
     E -.->|"WEB-FRONTEND-012\nScenario: reconnect banner"| R12[[WEB-FRONTEND-012]]
     F -.->|"WEB-FRONTEND-012\nScenario: lost callout"| R12
     I -.->|"WEB-FRONTEND-011\nScenario: no-key state"| R11[[WEB-FRONTEND-011]]
     L -.->|"WEB-FRONTEND-013\nScenario: budget callout"| R13[[WEB-FRONTEND-013]]
     N -.->|"WEB-FRONTEND-010\nScenario: @P-001 context chip"| R10[[WEB-FRONTEND-010]]
     M -.->|"WEB-FRONTEND-001\nScenario: shell renders chat + viewport"| R1[[WEB-FRONTEND-001]]
+    R -.->|"WEB-FRONTEND-020\nScenario: Ask about this prefills the composer"| R20[[WEB-FRONTEND-020]]
+    TB -.->|"WEB-FRONTEND-034\nScenario S4 a run ending refreshes the chip"| R34a[[WEB-FRONTEND-034]]
 ```
 
 ## viewport/pruneSelection.ts
@@ -226,7 +236,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A(["Viewport(parts, selected, onSelect, revisionError)"]) --> B{"parts empty?"}
+    A(["Viewport(parts, selected, onSelect, onClear, revisionError, onAsk)"]) --> B{"parts empty?"}
     B -->|yes| C["empty-state hint"]
     B -->|no| D["Canvas + PartsScene(to)"]
     D --> E{"transition from != null?"}
@@ -237,11 +247,29 @@ flowchart TD
     H -->|background| J["onSelect(null)"]
     A --> K{"revisionError?"}
     K -->|yes| L["alert: revision failed to load"]
+    A --> M{"selected part in to?"}
+    M -->|yes| N["SelectionCard(part, onClear, onAsk) in a polite live region"]
+    A --> O{"selection set and Escape pressed?"}
+    O -->|yes| P["onClear()"]
     C -.->|"WEB-FRONTEND-009\nScenario: empty scene"| R9[[WEB-FRONTEND-009]]
     G -.->|"WEB-FRONTEND-009\nScenario: partToMesh maps millimetres"| R9
     L -.->|"WEB-FRONTEND-009\nScenario: failed revision keeps previous scene"| R9
     I -.->|"WEB-FRONTEND-010\nScenario: select part"| R10[[WEB-FRONTEND-010]]
     J -.->|"WEB-FRONTEND-010\nScenario: clear selection"| R10
+    N -.->|"WEB-FRONTEND-010\nScenario: Click selects, click away clears"| R10
+```
+
+## viewport/SelectionCard.tsx
+
+```mermaid
+flowchart TD
+    A(["SelectionCard(part, onClear, onAsk)"]) --> B["name, id in monospace, material, size in mm"]
+    A --> C["close button: onClear"]
+    A --> D{"onAsk given?"}
+    D -->|yes| E["'Ask about this' button: onAsk"]
+    D -->|no| F["no button"]
+    B -.->|"WEB-FRONTEND-010\nScenario: Click selects, click away clears"| R10[[WEB-FRONTEND-010]]
+    E -.->|"WEB-FRONTEND-020\nScenario: Ask about this prefills the composer"| R20[[WEB-FRONTEND-020]]
 ```
 
 ## components/Chat — `Chat`, `RunEntry`, `RunCard`, `StepLine`, `format.ts`
@@ -255,6 +283,9 @@ flowchart TD
     C -->|run| F["RunEntry -> RunCard"]
     F --> G["StatusBadge(status)"]
     F --> H["steps -> StepLine each; summarize(output); stepDuration"]
+    H --> V{"isVerificationStep(step)?"}
+    V -->|yes| W["VerdictPill(report.verdict) beside the summary; never stale"]
+    V -->|"running, error or other step"| X["no pill"]
     F --> I{"run failed?"}
     I -->|yes| J["alert with error class name"]
     F --> K{"revision created?"}
@@ -268,36 +299,56 @@ flowchart TD
     J -.->|"WEB-FRONTEND-006\nScenario: error alert"| R6
     L -.->|"WEB-FRONTEND-006\nScenario: revision line"| R6
     M -.->|"WEB-FRONTEND-007\nScenario: drawer opens"| R7[[WEB-FRONTEND-007]]
+    W -.->|"WEB-FRONTEND-032\nScenario S1 pill next to the summary, S2 repair then pass"| R32[[WEB-FRONTEND-032]]
+    X -.->|"WEB-FRONTEND-032\nScenario S3 running, errored and ordinary steps have no pill"| R32
 ```
 
 ## components/Chat/Composer.tsx
 
 ```mermaid
 flowchart TD
-    A(["Composer(disabled, sending, onSend)"]) --> B["canSend = text.trim() && !disabled && !sending"]
-    B --> C{"Enter without Shift?"}
-    C -->|yes| D{"canSend?"}
-    C -->|"Shift+Enter"| E["newline"]
-    D -->|yes| F["onSend(text); clear only if it returned true"]
-    D -->|no| G(["ignore"])
-    F -.->|"WEB-FRONTEND-003\nScenario: send, clear on success, keep draft on failure"| R3[[WEB-FRONTEND-003]]
-    G -.->|"WEB-FRONTEND-003\nScenario: locked while run in flight"| R3
+    A(["Composer(onSend, onStop, sending, running, alert, chip, draft)"]) --> B{"draft is a new object?"}
+    B -->|yes| B1["text = draft.text, focus the input"]
+    B -->|no| B2["keep text"]
+    B1 --> C
+    B2 --> C["canSend = text.trim() && !busy && !running"]
+    C --> D{"Enter without Shift?"}
+    D -->|yes| E{"canSend and no submit in flight?"}
+    D -->|"Shift+Enter"| F["newline"]
+    E -->|yes| G["onSend(text.trim()); clear only if it returned true"]
+    E -->|no| H(["ignore"])
+    A --> I{"running?"}
+    I -->|yes| J["Stop button: onStop"]
+    A --> K{"alert / chip?"}
+    K -->|alert| L["role=alert message"]
+    K -->|chip| M["removable chip '@id name'"]
+    G -.->|"WEB-FRONTEND-003\nScenario: send, clear on success, keep draft on failure"| R3[[WEB-FRONTEND-003]]
+    H -.->|"WEB-FRONTEND-003\nScenario: locked while run in flight"| R3
+    B1 -.->|"WEB-FRONTEND-020\nScenario: Ask about this prefills the composer"| R20[[WEB-FRONTEND-020]]
+    M -.->|"WEB-FRONTEND-010\nScenario: Selection becomes message context"| R10[[WEB-FRONTEND-010]]
 ```
 
 ## components/StepDrawer.tsx
 
 ```mermaid
 flowchart TD
-    A(["StepDrawer(open, events, onClose)"]) --> B{"open?"}
-    B -->|no| C(["render nothing"])
-    B -->|yes| D["move focus into drawer; remember opener"]
-    D --> E{"tab"}
-    E -->|Steps| F["steps list"]
-    E -->|Raw| G["raw events, filter by step id"]
-    D --> H{"Escape or close button?"}
-    H -->|yes| I["onClose; restore focus to opener"]
+    A(["StepDrawer(step, events, trigger, onClose)"]) --> B["focus the panel; cleanup refocuses trigger"]
+    B --> C["Escape key listener"]
+    C --> D{"Escape or close button?"}
+    D -->|yes| E["onClose; focus returns to the step line"]
+    B --> F{"tab"}
+    F -->|raw| G["events filtered by step id as JSON"]
+    F -->|details| H["status and duration facts"]
+    H --> I{"isVerificationStep(step)?"}
+    I -->|yes| J["ChecksList(report): revision, verdict pill, summary, one item per check"]
+    I -->|no| K["no checks section"]
+    J --> L["input, output and error blocks"]
+    K --> L
+
     G -.->|"WEB-FRONTEND-007\nScenario: Raw tab"| R7[[WEB-FRONTEND-007]]
-    I -.->|"WEB-FRONTEND-007\nScenario: Escape closes and restores focus"| R7
+    E -.->|"WEB-FRONTEND-007\nScenario: Escape closes and restores focus"| R7
+    J -.->|"WEB-FRONTEND-033\nScenario S1 checks are listed in report order"| R33[[WEB-FRONTEND-033]]
+    K -.->|"WEB-FRONTEND-033\nScenario S2 other steps keep the old drawer"| R33
 ```
 
 ## components/Chat/states — callouts and `composerDisabled`
@@ -313,6 +364,110 @@ flowchart TD
     C -.->|"WEB-FRONTEND-011\nScenario: composer disabled without key"| R11[[WEB-FRONTEND-011]]
     H -.->|"WEB-FRONTEND-012\nScenario: Retry now / Stay offline"| R12[[WEB-FRONTEND-012]]
     J -.->|"WEB-FRONTEND-013\nScenario: budget callout"| R13[[WEB-FRONTEND-013]]
+```
+
+## verification/report.ts — `parseVerificationReport`, `isVerificationStep`
+
+```mermaid
+flowchart TD
+    A(["parseVerificationReport(output)"]) --> B{"plain object?"}
+    B -->|no| N(["null"])
+    B -->|yes| C{"revision_number number, summary string, stale boolean?"}
+    C -->|no| N
+    C -->|yes| D{"verdict in PASS, REPAIR, INCONCLUSIVE and checks an array?"}
+    D -->|no| N
+    D -->|yes| E["parseCheck each: id, status in the six statuses, required, message, part_ids strings"]
+    E --> F{"any check null?"}
+    F -->|yes| N
+    F -->|no| G(["typed report; extra fields such as details and revision_id dropped"])
+
+    S(["isVerificationStep(step)"]) --> T{"name is verify_design and status ok?"}
+    T -->|no| U(["false"])
+    T -->|yes| V{"output parses as a report?"}
+    V -->|yes| W(["true; step kind is irrelevant"])
+    V -->|no| U
+
+    r30a[["WEB-FRONTEND-030"]]
+    G -.->|"WEB-FRONTEND-030<br/>S1 A valid report parses, extra fields are ignored"| r30a
+    N -.->|"WEB-FRONTEND-030<br/>S2 Anything that is not a report is null"| r30a
+    W -.->|"WEB-FRONTEND-030<br/>S3 Only successful verify_design steps with a report count"| r30a
+    U -.->|"WEB-FRONTEND-030<br/>S3 Only successful verify_design steps with a report count"| r30a
+```
+
+## verification/VerdictPill.tsx — `VerdictPill`, `CheckStatusBadge`
+
+```mermaid
+flowchart TD
+    A(["VerdictPill(verdict, revision)"]) --> B["look = VERDICT_LOOK[verdict]: one icon and one tone per state"]
+    B --> C["status status--tone: icon (aria-hidden) + t('verdict.' + verdict)"]
+    C --> D{"verdict is stale and revision given?"}
+    D -->|yes| E["struck-through Rev.NN + sr-only 'out of date'"]
+    D -->|no| F["no revision text"]
+    G(["CheckStatusBadge(status)"]) --> H["look = CHECK_LOOK[status]: icon + t('check.status.' + status)"]
+
+    r31[["WEB-FRONTEND-031"]]
+    r35[["WEB-FRONTEND-035"]]
+    B -.->|"WEB-FRONTEND-031<br/>S1 Each verdict has its own shape and label"| r31
+    E -.->|"WEB-FRONTEND-031<br/>S2 The stale and not-verified variants"| r31
+    B -.->|"WEB-FRONTEND-031<br/>S3 Tone classes are backed by the design tokens"| r31
+    C -.->|"WEB-FRONTEND-035<br/>S1 Pills are never colour-only and use the catalog"| r35
+    H -.->|"WEB-FRONTEND-035<br/>S1 Pills are never colour-only and use the catalog"| r35
+```
+
+## verification/ChecksList.tsx — `ChecksList`
+
+```mermaid
+flowchart TD
+    A(["ChecksList(report)"]) --> B["facts: revision Rev.NN and VerdictPill(report.verdict); summary text"]
+    B --> C["ordered list, one li per check in report order"]
+    C --> D["check id, CheckStatusBadge, 'required' label when required, message"]
+    D --> E{"part_ids non-empty?"}
+    E -->|yes| F["part ids line"]
+    E -->|no| G["no parts line"]
+
+    r33[["WEB-FRONTEND-033"]]
+    C -.->|"WEB-FRONTEND-033<br/>S1 Checks are listed in report order"| r33
+```
+
+## verification/useVerification.ts — `useVerification`
+
+```mermaid
+flowchart TD
+    A(["useVerification(api, projectId, revisionNumber, runsFinished)"]) --> B{"projectId or revisionNumber null?"}
+    B -->|yes| C["no request; returns null"]
+    B -->|no| D["effect on api, projectId, revisionNumber, runsFinished: ++latest; getVerification(projectId)"]
+    D --> E{"response and still the latest request?"}
+    E -->|yes| F["setAnswer(answer)"]
+    E -->|"older request"| G["dropped"]
+    D --> H{"request failed?"}
+    H -->|yes| I["keep the last good answer, no alert"]
+
+    r34[["WEB-FRONTEND-034"]]
+    F -.->|"WEB-FRONTEND-034<br/>S1 A current report shows its verdict, S2 A newer revision turns the chip stale"| r34
+    C -.->|"WEB-FRONTEND-034<br/>S3 No report and no revision"| r34
+    I -.->|"WEB-FRONTEND-034<br/>S4 A run ending refreshes the chip, failures keep the last value"| r34
+```
+
+## components/TopBar.tsx — `VerificationChip`
+
+```mermaid
+flowchart TD
+    A(["TopBar(projectName, revisionNumber, verification)"]) --> B{"revisionNumber is null?"}
+    B -->|yes| C["no verification region"]
+    B -->|no| D["span role=status aria-label 'verification' after Rev.NN"]
+    D --> E{"verification answer present?"}
+    E -->|no| F["region stays empty while loading"]
+    E -->|yes| G{"answer.report is null?"}
+    G -->|yes| H["VerdictPill none (Not verified)"]
+    G -->|no| I{"answer.stale?"}
+    I -->|yes| J["VerdictPill stale with the report's revision"]
+    I -->|no| K["VerdictPill with report.verdict"]
+
+    r34t[["WEB-FRONTEND-034"]]
+    K -.->|"WEB-FRONTEND-034<br/>S1 A current report shows its verdict"| r34t
+    J -.->|"WEB-FRONTEND-034<br/>S2 A newer revision turns the chip stale"| r34t
+    H -.->|"WEB-FRONTEND-034<br/>S3 No report and no revision"| r34t
+    C -.->|"WEB-FRONTEND-034<br/>S3 No report and no revision"| r34t
 ```
 
 ## i18n/t.ts — `t`, `setCatalog`
@@ -334,8 +489,11 @@ flowchart TD
 
 - `parseFrame`: malformed-JSON frame is dropped silently; no scenario (`shortcut:` comment in code).
 - `subscribeRun`: non-OK response / missing body throws, and CRLF normalisation — neither has a scenario.
-- `runReducer.ts` exports `summarizeOutput` and `runDurationMs`, used only by `runReducer.test.ts`; they duplicate `format.ts` `summarize` / `runDuration` and belong to no requirement.
-- `viewport/useCurrentRevision.ts` is used only by its own test (`App` and `Viewport` get the revision from `useProject`); dead code with a test, no requirement.
-- `MAX_ATTEMPTS = 5` is defined twice (`state/useRunStream.ts`, `components/Chat/states/ReconnectingBanner.tsx`); they can drift apart.
+- `Viewport` / the keyboard path to select a part is missing: parts are selectable only by pointer (the canvas is `role="img"`); Escape-to-clear is in the WEB-FRONTEND-010 requirement text but has no scenario.
+- `Composer` / a `draft` with the same text as the current input, a draft arriving while a message is being sent, and the Stop button path have no scenario of their own; `SelectionCard` / the `onAsk`-absent branch has none.
 - `useProject.send` returns `false` when data is not loaded yet; `describe()` falls back to `error.generic`; `cancel` error path — none has a scenario.
-- Browser rendering, focus, 44 px targets and WebGL cross-fade were never checked visually (tasks G.5/G.6 open).
+- `useVerification` / a response superseded by a newer request is dropped; it has a test without a scenario ID (`useVerification.test.tsx`), WEB-FRONTEND-034 names only S1–S4.
+- `App` / the REPAIR-then-PASS sequence across step lines and the chip is covered by an App test without a scenario ID; it combines 032.S2 and 034.S4.
+- `TopBar` / `.topbar__verification` renders an empty `role="status"` region while the first answer is loading; no scenario pins this.
+- `VerdictPill` / `check.status.*` and `verdict.*` keys are catalog-backed (035.S1) but nothing checks contrast of the tone classes beyond token existence (031.S3); rendering was never viewed.
+- Browser rendering, focus, 44 px targets and the WebGL cross-fade were never checked visually (tasks G.5/G.6 open); pill and chip layout and the struck-through revision are unseen too.

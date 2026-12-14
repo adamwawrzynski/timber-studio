@@ -1,20 +1,23 @@
 # agent-loop — Code Paths
 
 Diagram of `src/agent/loop.py`, `src/agent/runner.py`, `src/agent/state.py`, `src/agent/builtin_tools.py`,
-`src/agent/ports.py`, `src/agent/providers/scripted.py`, `src/agent/providers/anthropic.py` and `src/app.py`,
-annotated with the requirement IDs from `spec.md` that cover each path. One diagram per function/class.
+`src/agent/ports.py`, `src/agent/providers/scripted.py`, `src/agent/providers/anthropic.py`,
+`src/agent/providers/openai.py` and `src/app.py`,
+annotated with the requirement IDs from `spec.md` that cover each path (and, for the completion gate and the demo
+wiring, the `VERIFY-010` / `VERIFY-011` IDs from `openspec/specs/verification/spec.md`). One diagram per function/class.
+The `verify_design` tool and the gate class itself are in `openspec/specs/verification/architecture.md`.
 
 Not diagrammed (no branching logic): the dataclasses in `types.py`, `Tool`/`ToolContext` in `tools.py`, the
-`ProjectState`/`ProjectHandle`/`LLMProvider` protocols, `ProviderUnavailable`, `PartNotFound`, the unused
+`ProjectState`/`ProjectHandle`/`LLMProvider`/`CompletionGate` protocols and the `GateOutcome` dataclass, `ProviderUnavailable`, `PartNotFound`, the unused
 `SYSTEM_PROMPT` constant in `prompts.py`, and the test doubles in `testing.py` (`InMemoryProjectState`, `EventRecorder`).
 
 ## `run_agent`
 
-Main loop. Calls the inner `finish`, `execute` and `on_text` (diagrammed separately below).
+Main loop. Calls the inner `finish`, `open_step`, `execute`, `run_gate` and `on_text` (diagrammed separately below).
 
 ```mermaid
 flowchart TD
-    S(["run_agent start"]) --> A["registry, tool specs, messages = user turn, usage = 0"]
+    S(["run_agent start"]) --> A["registry, tool specs, messages = user turn, usage = 0, counters msg step revisions repairs"]
     A --> L{"cancelled() ?"}
     L -- yes --> FC["return finish cancelled"]
     L -- no --> B{"iterations >= max_iterations ?"}
@@ -33,7 +36,15 @@ flowchart TD
     H --> J["messages.append(assistant turn)"]
     I --> J
     J --> K{"turn.tool_calls empty ?"}
-    K -- yes --> FD["return finish completed"]
+    K -- yes --> K2{"gate is None or no revision created in this run ?"}
+    K2 -- yes --> FD["return finish completed"]
+    K2 -- no --> K3{"cancelled() ?"}
+    K3 -- yes --> FC3["return finish cancelled, gate not called"]
+    K3 -- no --> K4["outcome = await run_gate(gate), a check step"]
+    K4 --> K5{"outcome verdict REPAIR and repairs < gate.max_repair_rounds ?"}
+    K5 -- yes --> K6["repairs += 1, messages.append(user turn with outcome.feedback)"]
+    K6 --> L
+    K5 -- no --> FD2["return finish completed, a failing report stays in the log"]
     K -- no --> M["next tool call"]
     M --> N{"cancelled() ?"}
     N -- yes --> FC2["return finish cancelled"]
@@ -53,6 +64,17 @@ flowchart TD
     FB2 -.->|"AGENT-LOOP-006<br/>Scenario: Tool-call limit"| R006
     FC2 -.->|"AGENT-LOOP-007<br/>Scenario: Cancel between tool calls"| R007[["AGENT-LOOP-007"]]
     CE -.->|"AGENT-LOOP-007<br/>Scenario: Task cancelled mid-tool (outer handler)"| R007
+    FC -.->|"AGENT-LOOP-030<br/>Scenario: Already cancelled before the first provider call"| R030[["AGENT-LOOP-030"]]
+    CE -.->|"AGENT-LOOP-030<br/>Scenario: Task cancelled while awaiting the provider"| R030
+    G1 -.->|"AGENT-LOOP-031<br/>Scenario: Text without streaming becomes one delta"| R031[["AGENT-LOOP-031"]]
+    I -.->|"AGENT-LOOP-031<br/>Scenario: Empty text emits nothing and keeps message ids dense"| R031
+    K2 -.->|"VERIFY-010<br/>Scenario: Without a gate nothing changes"| V010[["VERIFY-010"]]
+    K2 -.->|"VERIFY-010<br/>Scenario: A chat-only run is not gated"| V010
+    FD2 -.->|"VERIFY-010<br/>Scenario: A passing design completes after one check step"| V010
+    K6 -.->|"VERIFY-010<br/>Scenario: A REPAIR verdict feeds the report back and the agent fixes the design"| V010
+    FD2 -.->|"VERIFY-010<br/>Scenario: Repair rounds are bounded"| V010
+    FB -.->|"VERIFY-010<br/>Scenario: The normal budget still bounds repair"| V010
+    FC3 -.->|"VERIFY-010<br/>Scenario: Cancellation wins over the gate"| V010
 ```
 
 ## `run_agent.on_text`
@@ -81,6 +103,22 @@ flowchart TD
 
     B -.->|"AGENT-LOOP-001<br/>Scenario: Provider failure still yields one terminal event"| R001[["AGENT-LOOP-001"]]
     C -.->|"AGENT-LOOP-001<br/>Scenario: Text-only run completes"| R001
+```
+
+## `run_agent.open_step`
+
+Opens a `step.started` event and returns the closer that emits the paired `step.finished`; shared by `execute` and `run_gate`.
+
+```mermaid
+flowchart TD
+    S(["open_step(kind, name, input)"]) --> A["counters.step += 1, step_id = step-n"]
+    A --> B["emit step.started with kind, name, phase null, input"]
+    B --> C["return close(status, output, error)"]
+    C --> D(["close: emit step.finished with step_id, status, output, duration_ms, error"])
+
+    B -.->|"AGENT-LOOP-002<br/>Scenario: Successful tool call is bracketed by started and finished"| R002[["AGENT-LOOP-002"]]
+    D -.->|"AGENT-LOOP-002<br/>Scenario: Successful tool call is bracketed by started and finished"| R002
+    A -.->|"VERIFY-010<br/>Scenario: A REPAIR verdict feeds the report back and the agent fixes the design (consecutive step ids)"| V010[["VERIFY-010"]]
 ```
 
 ## `run_agent.execute`
@@ -119,6 +157,24 @@ flowchart TD
     T -.->|"AGENT-LOOP-003<br/>Scenario: Tool raises"| R003
     CX -.->|"AGENT-LOOP-007<br/>Scenario: Task cancelled mid-tool"| R007[["AGENT-LOOP-007"]]
     J -.->|"AGENT-LOOP-004<br/>Scenario: add_part creates a revision"| R004[["AGENT-LOOP-004"]]
+    G -.->|"AGENT-LOOP-032<br/>Scenario: Async tool is awaited"| R032[["AGENT-LOOP-032"]]
+    ERR -.->|"AGENT-LOOP-032<br/>Scenario: Empty exception message falls back to the class name"| R032
+```
+
+## `run_agent.run_gate`
+
+One completion-gate check as a `kind="check"` step; check steps do not count toward `max_tool_calls`.
+
+```mermaid
+flowchart TD
+    S(["run_gate(gate)"]) --> A["close = open_step check, verify_design, empty input"]
+    A --> B["outcome = await gate.check(project)"]
+    B -- "asyncio.CancelledError" --> CX["close error with cancelled, re-raise CancelledError"]
+    B -- "any other Exception" --> ER["close error with the exception class name, return None"]
+    B --> OK["close ok with output = outcome.report, return outcome"]
+
+    OK -.->|"VERIFY-010<br/>Scenario: A passing design completes after one check step"| V010[["VERIFY-010"]]
+    ER -.->|"VERIFY-010<br/>Scenario: A crashing gate does not crash the run"| V010
 ```
 
 ## `make_runner` / `runner`
@@ -133,36 +189,67 @@ flowchart TD
     A -- "any other exception" --> P["propagates to the backend supervisor"]
     A --> C["HandleProjectState(ctx.project)"]
     C --> D["budget = budget or Budget()"]
-    D --> F["await run_agent with ctx.emit and ctx.cancelled"]
+    D --> F["await run_agent with ctx.emit, ctx.cancelled and gate = the gate given to make_runner (or None)"]
     F --> E2(["return"])
 
     B -.->|"AGENT-LOOP-012<br/>Scenario: Unavailable provider fails the run, not the runner"| R012[["AGENT-LOOP-012"]]
     B -.->|"AGENT-LOOP-011<br/>Scenario: Anthropic provider without a key fails cleanly"| R011[["AGENT-LOOP-011"]]
     F -.->|"AGENT-LOOP-012<br/>Scenario: make_runner drives run_agent through the context"| R012
+    D -.->|"AGENT-LOOP-036<br/>Scenario: Default budget applies"| R036[["AGENT-LOOP-036"]]
+    P -.->|"AGENT-LOOP-036<br/>Scenario: Other factory errors propagate"| R036
+    F -.->|"VERIFY-011<br/>Scenario: The scripted demo repairs itself and ends verified (gate reaches run_agent)"| V011[["VERIFY-011"]]
 ```
 
 ## `create_default_app`
 
-Default composition from environment variables, including the inner provider `factory`.
+Default composition from environment variables, including the inner provider `factory`, the kernel, the gate and the warm-up thread.
 
 ```mermaid
 flowchart TD
     S(["create_default_app()"]) --> A["provider = env TIMBER_PROVIDER, default scripted"]
-    A --> B{"provider is scripted or anthropic ?"}
-    B -- no --> X["raise ValueError at startup"]
-    B -- yes --> C["api_key = env ANTHROPIC_API_KEY or None"]
-    C --> D["model = env TIMBER_MODEL or default"]
+    A --> B{"provider is scripted, anthropic or openai ?"}
+    B -- no --> X["raise ValueError naming TIMBER_PROVIDER at startup"]
+    B -- yes --> C["key var and default model by provider: ANTHROPIC_API_KEY or OPENAI_API_KEY"]
+    C --> D["api_key = env key var or None, model = env TIMBER_MODEL or default"]
     D --> E["db_path = env TIMBER_DB, create parent directory"]
-    E --> F{"provider is anthropic ?"}
-    F -- yes --> G["factory builds AnthropicProvider(api_key, model) at run time"]
+    E --> F{"provider is anthropic or openai ?"}
+    F -- yes --> G["factory builds AnthropicProvider or OpenAIProvider(api_key, model) at run time"]
     F -- no --> H["factory = ScriptedProvider.plant_stand"]
-    G --> I["create_app with Settings and runner = make_runner(factory, default_tools())"]
-    H --> I
+    G --> K0["kernel = CadQueryKernel(), config = VerifyConfig()"]
+    H --> K0
+    K0 --> K1{"env TIMBER_VERIFY == off ?"}
+    K1 -- yes --> K2["gate = None, verify_design stays registered"]
+    K1 -- no --> K3["gate = VerificationGate(kernel, config)"]
+    K2 --> W{"env TIMBER_WARMUP == off ?"}
+    K3 --> W
+    W -- no --> W1["start a daemon thread running _warm_up(kernel)"]
+    W -- yes --> I
+    W1 --> I["create_app(Settings, kernel, runner = make_runner(factory, default_tools + verify_design_tool, gate))"]
     I --> J(["return app, no provider constructed at startup"])
 
     H -.->|"AGENT-LOOP-011<br/>Scenario: Scripted default app runs end to end over HTTP"| R011[["AGENT-LOOP-011"]]
     G -.->|"AGENT-LOOP-011<br/>Scenario: Anthropic provider without a key fails cleanly"| R011
     J -.->|"AGENT-LOOP-011<br/>Scenario: Anthropic provider without a key fails cleanly (app still starts)"| R011
+    X -.->|"AGENT-LOOP-021<br/>Scenario: Unknown provider still fails at startup"| R021[["AGENT-LOOP-021"]]
+    G -.->|"AGENT-LOOP-021<br/>Scenario: OpenAI without a key fails the run cleanly"| R021
+    D -.->|"AGENT-LOOP-021<br/>Scenario: Key present is reported"| R021
+    K2 -.->|"VERIFY-011<br/>Scenario: The gate can be switched off"| V011[["VERIFY-011"]]
+    K3 -.->|"VERIFY-011<br/>Scenario: The scripted demo repairs itself and ends verified"| V011
+    J -.->|"VERIFY-011<br/>Scenario: A broken kernel degrades to INCONCLUSIVE, not a crash"| V011
+```
+
+## `_warm_up`
+
+Daemon-thread body that triggers the first (slow) `cadquery` import.
+
+```mermaid
+flowchart TD
+    S(["_warm_up(kernel)"]) --> A["kernel.build of an empty list"]
+    A -- "any Exception" --> B["suppressed: a missing kernel later shows up as INCONCLUSIVE"]
+    A --> C(["return"])
+    B --> C
+
+    B -.->|"VERIFY-011<br/>Scenario: A broken kernel degrades to INCONCLUSIVE, not a crash"| V011[["VERIFY-011"]]
 ```
 
 ## `HandleProjectState`
@@ -264,13 +351,18 @@ flowchart TD
         C9 --> C10(["return AssistantTurn with fixed usage 10 in, 5 out"])
     end
     subgraph PS["plant_stand"]
-        P1(["plant_stand()"]) --> P2["turns: base, two uprights, three shelves"]
-        P2 --> P3["final callable counts tool results for the summary text"]
-        P3 --> P4(["return ScriptedProvider(turns)"])
+        P1(["plant_stand()"]) --> P2["turns: base, two uprights, three 300 mm shelves"]
+        P2 --> P3["fourth turn is a callable that counts tool results for the summary text"]
+        P3 --> P5["two repair turns, reached only after gate feedback: remove P-004 to P-006 and add three 220 mm shelves, then summarise six parts"]
+        P5 --> P4(["return ScriptedProvider(turns)"])
     end
 
     C9 -.->|"AGENT-LOOP-008<br/>Scenario: Deterministic replay"| R008[["AGENT-LOOP-008"]]
     P4 -.->|"AGENT-LOOP-008<br/>Scenario: Plant-stand scenario"| R008
+    C3 -.->|"AGENT-LOOP-035<br/>Scenario: Exhausted script"| R035[["AGENT-LOOP-035"]]
+    C6 -.->|"AGENT-LOOP-035<br/>Scenario: Callable turn sees the history"| R035
+    P3 -.->|"VERIFY-011<br/>Scenario: The demo without a gate is unchanged"| V011[["VERIFY-011"]]
+    P5 -.->|"VERIFY-011<br/>Scenario: The scripted demo repairs itself and ends verified"| V011
 ```
 
 ## `AnthropicProvider`
@@ -307,6 +399,10 @@ flowchart TD
     I4 -.->|"AGENT-LOOP-009<br/>Scenario: Missing key or package fails early"| R009[["AGENT-LOOP-009"]]
     C11 -.->|"AGENT-LOOP-009<br/>Scenario: Response mapping with a stub client"| R009
     C6 -.->|"AGENT-LOOP-010<br/>Scenario: Provider error message is not leaked"| R010[["AGENT-LOOP-010"]]
+    I8 -.->|"AGENT-LOOP-033<br/>Scenario: Injected client needs no key"| R033[["AGENT-LOOP-033"]]
+    I6 -.->|"AGENT-LOOP-033<br/>Scenario: Missing package fails with ProviderUnavailable"| R033
+    C4 -.->|"AGENT-LOOP-034<br/>Scenario: System prompt is optional"| R034[["AGENT-LOOP-034"]]
+    C9 -.->|"AGENT-LOOP-034<br/>Scenario: One delta per turn"| R034
 ```
 
 ## `_to_api_message`
@@ -328,19 +424,91 @@ flowchart TD
 
     D -.->|"AGENT-LOOP-009<br/>Scenario: Response mapping with a stub client"| R009[["AGENT-LOOP-009"]]
     I -.->|"AGENT-LOOP-009<br/>Scenario: Response mapping with a stub client"| R009
+    B -.->|"AGENT-LOOP-034<br/>Scenario: User and empty-text assistant messages"| R034[["AGENT-LOOP-034"]]
+    G -.->|"AGENT-LOOP-034<br/>Scenario: User and empty-text assistant messages"| R034
+```
+
+## `OpenAIProvider`
+
+Class: OpenAI Chat Completions adapter (`__init__` and `complete`); argument parsing and message mapping are below.
+
+```mermaid
+flowchart TD
+    subgraph IN["__init__"]
+        I1(["OpenAIProvider(api_key, model, client)"]) --> I2{"client injected ?"}
+        I2 -- yes --> I8["self._client = client"]
+        I2 -- no --> I3{"api_key or env OPENAI_API_KEY ?"}
+        I3 -- no --> I4["raise ProviderUnavailable, message without key material"]
+        I3 -- yes --> I5{"openai package importable ?"}
+        I5 -- no --> I6["raise ProviderUnavailable package not installed"]
+        I5 -- yes --> I7["client = openai.AsyncOpenAI(api_key)"]
+        I7 --> I8
+    end
+    subgraph CM["complete"]
+        C1(["complete(messages, tool_specs, on_text)"]) --> C2["request = model, mapped chat messages"]
+        C2 --> C3{"tool_specs non-empty ?"}
+        C3 -- yes --> C4["request.tools = one function tool per spec"]
+        C3 -- no --> C5
+        C4 --> C5["response = await client.chat.completions.create(request)"]
+        C5 -- "API error" --> C6["propagates, run_agent reports class name"]
+        C5 --> C7["text = first choice content or empty, calls = tool_calls with parsed arguments"]
+        C7 --> C8{"text and on_text ?"}
+        C8 -- yes --> C9["on_text(text) once, no streaming"]
+        C8 -- no --> C10
+        C9 --> C10["usage = prompt and completion tokens"]
+        C10 --> C11(["return AssistantTurn(text, calls, usage)"])
+    end
+
+    I4 -.->|"AGENT-LOOP-020<br/>Scenario: Missing key fails early"| R020[["AGENT-LOOP-020"]]
+    C11 -.->|"AGENT-LOOP-020<br/>Scenario: Response mapping with a stub client"| R020
+    C6 -.->|"AGENT-LOOP-010<br/>Scenario: Provider error message is not leaked"| R010[["AGENT-LOOP-010"]]
+```
+
+## `_parse_arguments`
+
+Parses the JSON-string function arguments of an OpenAI tool call.
+
+```mermaid
+flowchart TD
+    S(["_parse_arguments(raw)"]) --> A{"json.loads succeeds ?"}
+    A -- no --> B["return empty dict"]
+    A -- yes --> C{"value is a dict ?"}
+    C -- yes --> D["return value"]
+    C -- no --> E["return empty dict"]
+
+    B -.->|"AGENT-LOOP-020<br/>Scenario: Invalid function arguments become an empty input"| R020[["AGENT-LOOP-020"]]
+```
+
+## `_to_api_messages` (OpenAI)
+
+Maps a neutral `ChatMessage` to a list of OpenAI chat messages (a tool message becomes one `tool` message per result).
+
+```mermaid
+flowchart TD
+    S(["_to_api_messages(message)"]) --> A{"message.role"}
+    A -- user --> B["return one user message with plain text"]
+    A -- tool --> C["one tool message per result: tool_call_id and JSON content"]
+    A -- assistant --> D["assistant message, content = text or null"]
+    D --> E{"tool_calls present ?"}
+    E -- yes --> F["tool_calls with id, name and JSON-string arguments"]
+    E -- no --> G["return assistant message"]
+    F --> G
+
+    C -.->|"AGENT-LOOP-020<br/>Scenario: Response mapping with a stub client"| R020[["AGENT-LOOP-020"]]
+    F -.->|"AGENT-LOOP-020<br/>Scenario: Response mapping with a stub client"| R020
 ```
 
 ## Known gaps
 
-- `run_agent` / top-of-loop `cancelled()` check before a provider call (`FC`) has no scenario: AGENT-LOOP-007.S1 covers only cancellation between tool calls.
-- `run_agent` / `CancelledError` raised while awaiting `provider.complete` (`CE`) has no scenario: AGENT-LOOP-007.S2 covers only a task cancelled mid-tool.
-- `run_agent` / non-streaming provider branch (`G1`, `on_text(turn.text)` as one delta) and the empty-text turn (`I`, no assistant events) have no scenario; AGENT-LOOP-005 states the rule but only S1 (multi-chunk) is covered.
-- `run_agent.execute` / awaitable tool result (`G`, async tools) is not mentioned in `spec.md`; it is only exercised incidentally by the AGENT-LOOP-007.S2 test.
-- `run_agent.execute` / empty exception message falls back to the class name (`ERR`); not specified.
-- `runner` / any exception other than `ProviderUnavailable` from `provider_factory` propagates to the backend (`P`); the agent-loop spec does not say so (backend-api handles it).
-- `runner` / `budget or Budget()` default (`D`) has no scenario.
-- `create_default_app` / invalid `TIMBER_PROVIDER` raising `ValueError` (`X`) is tested with a requirement-level marker only, and `TIMBER_MODEL` / `TIMBER_DB` defaults have no scenario.
-- `AnthropicProvider.__init__` / `anthropic` package missing (`I6`) and injected-client (`I2`) branches have no scenario; AGENT-LOOP-009.S2 covers only the missing key.
-- `AnthropicProvider.complete` / `system` prompt branch (`C4`) and the single-delta `on_text` branch (`C9`) have no scenario; the non-streaming `shortcut:` is not in `spec.md`.
-- `_to_api_message` / the `user` role and the assistant message with empty text (`G`) have no scenario of their own (only the tool-result path is asserted by AGENT-LOOP-009.S1).
-- `ScriptedProvider.complete` / exhausted-script fallback `Done.` (`C3`) and the callable-turn branch (`C6`) have no scenario.
+- `OpenAIProvider.__init__` / `openai` package missing (`I6`) and injected-client (`I2`) branches have no scenario; AGENT-LOOP-020.S3 covers only the missing key.
+- `OpenAIProvider.complete` / the no-tools branch (`C3`, no `tools` key when `tool_specs` is empty) and the empty `content` of an assistant message (`D`) have no scenario.
+- `_parse_arguments` / valid JSON that is not an object (`E`) has no scenario; AGENT-LOOP-020.S2 covers only invalid JSON.
+- `_to_api_messages` (OpenAI) / the `user` role (`B`) has no scenario of its own, and unlike the Anthropic mapping a failing tool result's `is_error` flag is not passed on (only its JSON content); the spec does not say so.
+- `create_default_app` / `TIMBER_MODEL` and `TIMBER_DB` defaults (`D`, `E`) have no scenario; for the scripted provider the key variable falls back to `ANTHROPIC_API_KEY` (`C`), which `spec.md` does not mention.
+- `AnthropicProvider.complete` / a default `max_tokens` of 4096 and the non-streaming `shortcut:` (one delta per turn, also in OpenAI) are not stated as a requirement beyond AGENT-LOOP-034.S3.
+- `run_agent` / a `ProviderUnavailable` raised by `provider.complete` (not the factory) is reported as `failed` with the class name like any provider error; the spec names it only for the factory path.
+- `run_agent` / when the gate returns `INCONCLUSIVE` the run finishes `completed` (the `K5` "no" branch); VERIFY-010 states it, but its scenarios drive only `PASS`, `REPAIR` and a crashing gate.
+- `run_agent` / check steps share the `step-<n>` counter with tool steps and do not count toward `max_tool_calls` (`open_step`, `run_gate`); the requirement says so, but no scenario asserts the tool-call count after a gated run.
+- `run_agent.run_gate` / the `asyncio.CancelledError` branch (a cancel arriving while `gate.check` is awaited: the check step closes with `cancelled` and the error propagates to the outer handler) has no scenario; VERIFY-010.S8 covers only a cancel before the gate is called.
+- `run_agent` / the gate is skipped when no revision was created in this run (`K2`), including a run that only called `remove_part` on an unknown id; VERIFY-010.S2 covers the chat-only case only.
+- `create_default_app` / the `TIMBER_WARMUP=off` branch and the `_warm_up` thread have no scenario (`tests/conftest.py` switches the warm-up off for the whole suite); `AGENT-LOOP-011` still lists only the `scripted` and `anthropic` providers although `openai` is accepted.

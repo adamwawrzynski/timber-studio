@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { AgentEvent, StepView } from "../api/types";
 import { t } from "../i18n/t";
+import { ChecksList } from "../verification/ChecksList";
+import { parseVerificationReport, isVerificationStep } from "../verification/report";
 import { stepDuration } from "./Chat/format";
 import { StatusBadge } from "./Chat/StatusBadge";
 import "./StepDrawer.css";
@@ -14,6 +16,7 @@ export function StepDrawer({ step, events, trigger, onClose }: { step: StepView;
   const [tab, setTab] = useState<"details" | "raw">("details");
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const report = isVerificationStep(step) ? parseVerificationReport(step.output) : null;
 
   useEffect(() => {
     panel.current?.focus();
@@ -57,6 +60,7 @@ export function StepDrawer({ step, events, trigger, onClose }: { step: StepView;
               <dt>{t("drawer.duration")}</dt>
               <dd>{stepDuration(step.durationMs)}</dd>
             </dl>
+            {report && <ChecksList report={report} />}
             <h3>{t("drawer.input")}</h3>
             <pre>{json(step.input)}</pre>
             <h3>{t("drawer.output")}</h3>

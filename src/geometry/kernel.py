@@ -1,0 +1,53 @@
+"""Geometry kernel port: types only. No CAD library, agent or API code is imported here."""
+
+from dataclasses import dataclass
+from typing import Protocol
+
+from src.domain.models import Part
+
+Point = tuple[float, float, float]
+
+
+class GeometryError(Exception):
+    """A part could not be built or looked up; `part_id` names the offender."""
+
+    def __init__(self, part_id: str, reason: str) -> None:
+        super().__init__(f"{part_id}: {reason}")
+        self.part_id = part_id
+        self.reason = reason
+
+
+class KernelUnavailable(Exception):
+    """The CAD library cannot be imported or used."""
+
+
+@dataclass(frozen=True)
+class PartMeasurement:
+    volume_mm3: float
+    bbox_min_mm: Point
+    bbox_max_mm: Point
+    is_valid: bool
+
+
+@dataclass(frozen=True)
+class Mesh:
+    vertices_mm: tuple[Point, ...]
+    triangles: tuple[tuple[int, int, int], ...]
+
+
+class BuiltModel(Protocol):
+    part_ids: list[str]
+
+    def measure(self, part_id: str) -> PartMeasurement: ...
+
+    def common_volume_mm3(self, a: str, b: str) -> float: ...
+
+    def distance_mm(self, a: str, b: str) -> float: ...
+
+    def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh: ...
+
+
+class GeometryKernel(Protocol):
+    def build(self, parts: list[Part]) -> BuiltModel:
+        """All-or-nothing; raises GeometryError(part_id) or KernelUnavailable."""
+        ...

@@ -13,6 +13,8 @@ import { t } from "./i18n/t";
 import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
+import { getVerification } from "./api/client";
+import { useVerification, type VerificationApi } from "./verification/useVerification";
 import { Viewport } from "./viewport/Viewport";
 import { pruneSelection } from "./viewport/pruneSelection";
 import "./App.css";
@@ -24,15 +26,20 @@ const useStreamFeed: UseRunFeed = ({ runId, initialEvents, follow }) => {
   return { run: stream.run ?? initial, streamStatus: stream.streamStatus, retry: stream.retryNow, stayOffline: stream.stayOffline };
 };
 
+const realVerification: VerificationApi = { getVerification };
+
 interface AppProps {
   api?: ProjectApi;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   useRunFeed?: UseRunFeed;
+  verificationApi?: VerificationApi;
 }
 
-export default function App({ api, storage, useRunFeed = useStreamFeed }: AppProps) {
+export default function App({ api, storage, useRunFeed = useStreamFeed, verificationApi = realVerification }: AppProps) {
   const p = useProject(api, storage);
+  const verification = useVerification(verificationApi, p.project?.id ?? null, p.currentRevision?.number ?? null, p.finishedRuns);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ text: string } | null>(null);
   const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
   const [dismissedBudget, setDismissedBudget] = useState<ReadonlySet<string>>(new Set());
 
@@ -56,7 +63,7 @@ export default function App({ api, storage, useRunFeed = useStreamFeed }: AppPro
 
   return (
     <div className="workspace">
-      <TopBar projectName={p.project?.name ?? null} revisionNumber={p.currentRevision?.number ?? null} />
+      <TopBar projectName={p.project?.name ?? null} revisionNumber={p.currentRevision?.number ?? null} verification={verification} />
       <Chat
         transcript={p.transcript}
         useRunFeed={useRunFeed}
@@ -66,6 +73,7 @@ export default function App({ api, storage, useRunFeed = useStreamFeed }: AppPro
         composer={{
           onSend: (text) => p.send(text, selected ?? undefined),
           onStop: p.cancel,
+          draft,
           sending: p.sending || composerDisabled(p.config),
           running: p.running,
           alert: p.alert,
@@ -81,6 +89,7 @@ export default function App({ api, storage, useRunFeed = useStreamFeed }: AppPro
           onSelect={setSelectedId}
           onClear={() => setSelectedId(null)}
           revisionError={p.alert === t("error.revision")}
+          onAsk={() => setDraft({ text: t("selection.askPrefill") })}
         />
         {open && <StepDrawer step={open.step} events={open.run.events} trigger={open.trigger} onClose={() => setOpen(null)} />}
       </main>

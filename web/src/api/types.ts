@@ -62,7 +62,7 @@ export interface RunDetail {
 }
 
 export interface Config {
-  provider: "scripted" | "anthropic";
+  provider: "scripted" | "anthropic" | "openai";
   has_key: boolean;
 }
 
@@ -111,6 +111,33 @@ export type AgentEvent = EventBase &
   );
 
 export type AgentEventType = AgentEvent["type"];
+
+// ---- verification (add-verdict-ui; shape in docs/design/event-contract.md "Slice 2 additions") ----
+
+export type CheckStatus = "PASS" | "FAIL" | "WARNING" | "NOT_EVALUATED" | "INCONCLUSIVE" | "STALE";
+export type Verdict = "PASS" | "REPAIR" | "INCONCLUSIVE";
+
+export interface CheckView {
+  check_id: string;
+  status: CheckStatus;
+  required: boolean;
+  message: string;
+  part_ids: string[];
+}
+
+export interface VerificationReport {
+  revision_number: number;
+  verdict: Verdict;
+  stale: boolean;
+  summary: string;
+  checks: CheckView[];
+}
+
+export interface VerificationAnswer {
+  revision_number: number | null;
+  report: VerificationReport | null;
+  stale: boolean;
+}
 
 // ---- view-models shared by the state groups (see design.md "Run view-model") ----
 

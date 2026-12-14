@@ -3,15 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { fixtures } from "./api/fixtures";
+import { fixtures, verificationReport } from "./api/fixtures";
+import type { AgentEvent, VerificationAnswer } from "./api/types";
 import { createFakeFeed } from "./components/Chat/testHarness";
 import { fakeApi, memoryStorage } from "./components/Chat/testApi";
 import { PROJECT_KEY } from "./state/useProject";
 
 // The WebGL canvas cannot render in jsdom; the stub exposes the parts it was given and lets a test select one.
 vi.mock("./viewport/Viewport", () => ({
-  Viewport: ({ parts, onSelect }: { parts: { id: string; name: string }[]; onSelect: (id: string) => void }) => (
+  Viewport: ({ parts, onSelect, onAsk }: { parts: { id: string; name: string }[]; onSelect: (id: string) => void; onAsk?: () => void }) => (
     <div data-testid="viewport" data-parts={parts.map((p) => p.id).join(",")}>
+      <button type="button" onClick={onAsk}>
+        Ask about this
+      </button>
       {parts.map((p) => (
         <button key={p.id} type="button" onClick={() => onSelect(p.id)}>
           Select {p.name}
@@ -21,11 +25,17 @@ vi.mock("./viewport/Viewport", () => ({
   ),
 }));
 
-function setup(over: Parameters<typeof fakeApi>[0] = {}) {
+const noReport = async (): Promise<VerificationAnswer> => ({ revision_number: 3, report: null, stale: false });
+
+function setup(over: Parameters<typeof fakeApi>[0] = {}, getVerification: () => Promise<VerificationAnswer> = noReport, feed = createFakeFeed()) {
   const api = fakeApi(over);
-  render(<App api={api} storage={memoryStorage({ [PROJECT_KEY]: fixtures.project.id })} useRunFeed={createFakeFeed().useRunFeed} />);
+  render(<App api={api} verificationApi={{ getVerification }} storage={memoryStorage({ [PROJECT_KEY]: fixtures.project.id })} useRunFeed={feed.useRunFeed} />);
   return api;
 }
+
+const answer = (report: ReturnType<typeof verificationReport>): VerificationAnswer => ({ revision_number: report.revision_number, report, stale: false });
+const ev = (runId: string, seq: number, e: Pick<AgentEvent, "type" | "payload">): AgentEvent =>
+  ({ seq, run_id: runId, project_id: fixtures.project.id, ts: `2026-12-14T10:00:0${seq}.000Z`, ...e }) as AgentEvent;
 
 describe("App", () => {
   it("renders the stored run card, the answer and the current revision's parts", async () => {
@@ -54,9 +64,46 @@ describe("App", () => {
     await waitFor(() => expect(api.startRun).toHaveBeenCalledWith(fixtures.project.id, "@P-003 make it thicker"));
   });
 
+  it("[WEB-FRONTEND-020.S1] Ask about this prefills the composer and focuses it without sending", async () => {
+    const api = setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Select Shelf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ask about this" }));
+    const input = screen.getByRole("textbox", { name: "Message" });
+    expect(input).toHaveValue("Tell me about this part.");
+    expect(input).toHaveFocus();
+    expect(api.startRun).not.toHaveBeenCalled();
+  });
+
   it("disables sending and shows the no-key callout when the server has no key", async () => {
     setup({ getConfig: vi.fn(async () => fixtures.config.anthropicNoKey) });
     await screen.findAllByRole("status");
     expect(within(screen.getByRole("region", { name: "Design chat" })).getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("the demo's REPAIR then PASS run shows both pills and the chip follows the run's end", async () => {
+    const repair = verificationReport({ verdict: "REPAIR", revision_number: 2, summary: "REPAIR - part_interference: overlap" });
+    const pass = verificationReport({ revision_number: 3 });
+    const step = (id: string, report: Record<string, unknown>, seq: number) => [
+      ev("run-1", seq, { type: "step.started", payload: { step_id: id, kind: "check", name: "verify_design", phase: null, input: {} } }),
+      ev("run-1", seq + 1, { type: "step.finished", payload: { step_id: id, status: "ok", output: report, duration_ms: 5, error: null } }),
+    ];
+    const started = ev("run-1", 1, { type: "run.started", payload: { user_message_id: "m1", provider: "scripted", model: "s" } });
+    const finished = ev("run-1", 6, { type: "run.finished", payload: { status: "completed", error: null, usage: { input_tokens: 1, output_tokens: 1, iterations: 1, tool_calls: 1 } } });
+    const detail = { run_id: "run-1", project_id: fixtures.project.id, status: "completed" as const, events: [started, ...step("v1", { ...repair }, 2), ...step("v2", { ...pass }, 4), finished] };
+    const getVerification = vi.fn<() => Promise<VerificationAnswer>>().mockResolvedValueOnce(answer(repair)).mockResolvedValue(answer(pass));
+    const feed = createFakeFeed();
+    const api = setup({ getRun: vi.fn(async () => detail), listRuns: vi.fn(async () => [fixtures.runs[0]!]) }, getVerification, feed);
+    const lines = await screen.findAllByRole("button", { name: /verify_design/ });
+    expect(within(lines[0]!).getByText("Needs repair")).toBeInTheDocument();
+    expect(within(lines[1]!).getByText("Pass")).toBeInTheDocument();
+    const chip = screen.getByRole("status", { name: "Design verification" });
+    expect(await within(chip).findByText("Needs repair")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "again");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(api.startRun).toHaveBeenCalled());
+    expect(getVerification).toHaveBeenCalledTimes(1); // the new run is still running: no refetch yet
+    feed.push("run-new", ev("run-new", 1, { type: "run.started", payload: { user_message_id: "m2", provider: "scripted", model: "s" } }));
+    feed.push("run-new", ev("run-new", 2, { type: "run.finished", payload: { status: "completed", error: null, usage: { input_tokens: 1, output_tokens: 1, iterations: 1, tool_calls: 1 } } }));
+    expect(await within(chip).findByText("Pass")).toBeInTheDocument();
   });
 });

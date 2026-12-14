@@ -58,3 +58,8 @@
   font-size: var(--text-dense);
   color: var(--ink-muted);
 }
+
+.topbar__verification {
+  display: inline-flex;
+  min-height: 24px;
+}

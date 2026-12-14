@@ -1,0 +1,103 @@
+"""OpenAI Chat Completions adapter (non-streaming; optional extra `openai`)."""
+
+import json
+import os
+from collections.abc import Callable
+from typing import Any
+
+from src.agent.providers.base import ProviderUnavailable
+from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
+
+DEFAULT_MODEL = "gpt-4.1-mini"
+
+
+class OpenAIProvider:
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        model: str = DEFAULT_MODEL,
+        client: Any = None,
+    ) -> None:
+        self.model = model
+        if client is None:
+            key = api_key or os.environ.get("OPENAI_API_KEY")
+            if not key:
+                raise ProviderUnavailable("OPENAI_API_KEY is not set")
+            try:
+                import openai
+            except ImportError:
+                raise ProviderUnavailable(
+                    "the 'openai' package is not installed"
+                ) from None
+            client = openai.AsyncOpenAI(api_key=key)
+        self._client = client
+
+    async def complete(
+        self,
+        messages: list[ChatMessage],
+        tool_specs: list[ToolSpec],
+        on_text: Callable[[str], None] | None = None,
+    ) -> AssistantTurn:
+        request: dict[str, Any] = {
+            "model": self.model,
+            "messages": [m for msg in messages for m in _to_api_messages(msg)],
+        }
+        if tool_specs:  # the API rejects an empty tools list
+            request["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": s.name,
+                        "description": s.description,
+                        "parameters": s.input_schema,
+                    },
+                }
+                for s in tool_specs
+            ]
+        response = await self._client.chat.completions.create(**request)
+        message = response.choices[0].message
+        text = message.content or ""
+        calls = [
+            ToolCall(c.id, c.function.name, _parse_arguments(c.function.arguments))
+            for c in message.tool_calls or []
+        ]
+        # shortcut: one delta per turn, upgrade to the SDK stream when latency matters
+        if text and on_text:
+            on_text(text)
+        usage = Usage(response.usage.prompt_tokens, response.usage.completion_tokens)
+        return AssistantTurn(text, calls, usage)
+
+
+def _parse_arguments(raw: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return {}
+    # an empty input makes the loop's schema validation report the failure to the model
+    return value if isinstance(value, dict) else {}
+
+
+def _to_api_messages(message: ChatMessage) -> list[dict[str, Any]]:
+    if message.role == "user":
+        return [{"role": "user", "content": message.text}]
+    if message.role == "tool":
+        return [
+            {
+                "role": "tool",
+                "tool_call_id": r.call_id,
+                "content": json.dumps(r.output),
+            }
+            for r in message.tool_results
+        ]
+    api: dict[str, Any] = {"role": "assistant", "content": message.text or None}
+    if message.tool_calls:
+        api["tool_calls"] = [
+            {
+                "id": c.id,
+                "type": "function",
+                "function": {"name": c.name, "arguments": json.dumps(c.input)},
+            }
+            for c in message.tool_calls
+        ]
+    return [api]

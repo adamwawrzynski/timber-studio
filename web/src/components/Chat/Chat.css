@@ -87,7 +87,9 @@
 
 .step__line {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto 1fr; /* name, summary; the optional verdict pill, duration and status follow as auto columns */
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
@@ -160,6 +162,8 @@
 .status--fail { background: var(--status-fail-tint); color: var(--status-fail-text); }
 .status--warning { background: var(--status-warning-tint); color: var(--status-warning-text); }
 .status--not-evaluated { background: var(--status-not-evaluated-tint); color: var(--status-not-evaluated-text); }
+.status--inconclusive { background: var(--status-inconclusive-tint); color: var(--status-inconclusive-text); }
+.status--stale { background: var(--status-stale-tint); color: var(--status-stale-text); }
 .status--neutral { background: var(--surface-sunken); color: var(--ink-muted); }
 
 .status__spin {

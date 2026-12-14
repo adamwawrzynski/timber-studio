@@ -119,3 +119,16 @@ async def test_unknown_run_and_invalid_after(tmp_path) -> None:
         422,
         422,
     )
+
+
+@pytest.mark.requirement("BACKEND-API-021.S1")
+async def test_non_numeric_last_event_id_is_ignored(tmp_path) -> None:
+    _, cm, client, run_id = await finished_run(tmp_path, 2)
+    try:
+        response = await client.get(
+            f"/api/runs/{run_id}/events", headers={"Last-Event-ID": "abc"}
+        )
+    finally:
+        await cm.__aexit__(None, None, None)
+    assert response.status_code == 200
+    assert [f["id"] for f in parse_sse(response.text)] == [1, 2, 3, 4]

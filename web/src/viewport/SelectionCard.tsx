@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { Part } from "../api/types";
 import { t } from "../i18n/t";
 
-export function SelectionCard({ part, onClear }: { part: Part; onClear: () => void }) {
+export function SelectionCard({ part, onClear, onAsk }: { part: Part; onClear: () => void; onAsk?: () => void }) {
   const [x, y, z] = part.size_mm;
   return (
     <div className="selection-card">
@@ -19,6 +19,11 @@ export function SelectionCard({ part, onClear }: { part: Part; onClear: () => vo
         <dt>{t("selection.size")}</dt>
         <dd>{`${x} × ${y} × ${z} mm`}</dd>
       </dl>
+      {onAsk && (
+        <button type="button" className="selection-card__ask" onClick={onAsk}>
+          {t("selection.askAbout")}
+        </button>
+      )}
     </div>
   );
 }

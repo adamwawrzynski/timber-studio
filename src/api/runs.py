@@ -10,7 +10,7 @@ from src.domain.models import Part, Revision
 
 @dataclass(frozen=True)
 class Settings:
-    provider: Literal["scripted", "anthropic"] = "scripted"
+    provider: Literal["scripted", "anthropic", "openai"] = "scripted"
     model: str = "scripted"
     api_key: str | None = None
 

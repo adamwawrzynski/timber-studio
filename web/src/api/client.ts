@@ -1,4 +1,13 @@
-import type { Config, Message, Project, ProjectDetail, Revision, RunDetail, RunSummary } from "./types";
+import type {
+  Config,
+  Message,
+  Project,
+  ProjectDetail,
+  Revision,
+  RunDetail,
+  RunSummary,
+  VerificationAnswer,
+} from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -47,3 +56,5 @@ export const startRun = (projectId: string, message: string) =>
   request<{ run_id: string }>("POST", `/projects/${projectId}/runs`, { message });
 export const getRun = (runId: string) => request<RunDetail>("GET", `/runs/${runId}`);
 export const cancelRun = (runId: string) => request<unknown>("POST", `/runs/${runId}/cancel`);
+export const getVerification = (projectId: string) =>
+  request<VerificationAnswer>("GET", `/projects/${projectId}/verification`);

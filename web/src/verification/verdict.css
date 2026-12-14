@@ -1,0 +1,49 @@
+/* Verdict pill and drawer check list (add-verdict-ui). Tone classes live in components/Chat/Chat.css. */
+.status s {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.checks {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.check__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.check__id {
+  font-family: var(--font-mono);
+}
+
+.check__required,
+.check__parts {
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.check__message {
+  margin: 0;
+}

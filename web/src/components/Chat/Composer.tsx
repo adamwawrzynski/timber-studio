@@ -1,10 +1,19 @@
 import { ArrowUp, Square, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/t";
 import type { ComposerProps } from "./Chat";
 
-export function Composer({ onSend, onStop, sending, running, alert, chip }: ComposerProps) {
+export function Composer({ onSend, onStop, sending, running, alert, chip, draft }: ComposerProps) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [seenDraft, setSeenDraft] = useState(draft);
+  if (draft !== seenDraft) {
+    setSeenDraft(draft); // a new draft object replaces the text once
+    if (draft) setText(draft.text);
+  }
+  useEffect(() => {
+    if (draft) input.current?.focus();
+  }, [draft]);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false); // guards a second submit before React re-renders
   const busy = pending || sending;
@@ -46,6 +55,7 @@ export function Composer({ onSend, onStop, sending, running, alert, chip }: Comp
         </span>
       )}
       <textarea
+        ref={input}
         className="composer__input"
         aria-label={t("composer.label")}
         placeholder={t("composer.placeholder")}

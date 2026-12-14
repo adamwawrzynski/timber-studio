@@ -10,6 +10,7 @@ from src.agent.providers.scripted import ScriptedProvider
 from src.agent.runner import make_runner
 from src.agent.state import HandleProjectState
 from src.agent.testing import EventRecorder
+from src.agent.types import AssistantTurn, Budget, ToolCall
 from src.domain.models import Part, Revision
 
 BOX = NewPart(
@@ -128,3 +129,31 @@ async def test_unavailable_provider_fails_the_run_not_the_runner() -> None:
     assert payload["status"] == "failed"
     assert payload["error"] == "ProviderUnavailable"
     assert "sk-secret-key" not in repr(emit.events)
+
+
+@pytest.mark.requirement("AGENT-LOOP-036.S1")
+@pytest.mark.anyio
+async def test_default_budget_applies_without_an_explicit_one() -> None:
+    forever = ScriptedProvider(
+        [
+            AssistantTurn("", [ToolCall("", "get_project_summary", {})])
+            for _ in range(Budget().max_iterations + 2)
+        ]
+    )
+    emit = EventRecorder()
+    await make_runner(lambda: forever, default_tools())(_ctx(RecordingHandle(), emit))
+    finished = emit.events[-1][1]
+    assert finished["status"] == "budget_exceeded"
+    assert finished["usage"]["iterations"] == Budget().max_iterations
+
+
+@pytest.mark.requirement("AGENT-LOOP-036.S2")
+@pytest.mark.anyio
+async def test_other_factory_errors_propagate() -> None:
+    def factory() -> ScriptedProvider:
+        raise RuntimeError("boom")
+
+    emit = EventRecorder()
+    with pytest.raises(RuntimeError):
+        await make_runner(factory, default_tools())(_ctx(RecordingHandle(), emit))
+    assert emit.events == []

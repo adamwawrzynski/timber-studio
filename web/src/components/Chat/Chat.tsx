@@ -15,6 +15,8 @@ export interface ComposerProps {
   alert: string | null;
   /** Context chip (selected part); the app owns the selection. */
   chip?: { label: string; onRemove: () => void } | null;
+  /** Replaces the input text and focuses it; each new object applies once (the app sets it for "Ask about this"). */
+  draft?: { text: string } | null;
 }
 
 export interface ChatProps {

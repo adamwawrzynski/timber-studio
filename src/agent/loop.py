@@ -6,10 +6,11 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from src.agent.ports import ProjectState
+from src.agent.ports import CompletionGate, GateOutcome, ProjectState
 from src.agent.providers.base import LLMProvider
 from src.agent.tools import Tool, ToolContext
 from src.agent.types import Budget, ChatMessage, RunResult, ToolCall, ToolResult
+from src.verify.models import Verdict
 
 Emit = Callable[[str, dict[str, Any]], object]
 
@@ -25,12 +26,13 @@ async def run_agent(
     emit: Emit,
     budget: Budget = Budget(),  # noqa: B008 - frozen dataclass
     cancelled: Callable[[], bool] = lambda: False,
+    gate: CompletionGate | None = None,
 ) -> RunResult:
     registry = {t.name: t for t in tools}
     specs = [t.spec() for t in tools]
     messages = [ChatMessage("user", user_message)]
     usage = {"input_tokens": 0, "output_tokens": 0, "iterations": 0, "tool_calls": 0}
-    counters = {"msg": 0, "step": 0}
+    counters = {"msg": 0, "step": 0, "revisions": 0, "repairs": 0}
     result: RunResult | None = None
 
     def finish(status: str, error: str | None = None) -> RunResult:
@@ -42,18 +44,19 @@ async def run_agent(
             result = RunResult(status, error)  # type: ignore[arg-type]
         return result
 
-    async def execute(call: ToolCall) -> ToolResult:
+    def open_step(
+        kind: str, name: str, input: dict[str, Any]
+    ) -> Callable[[str, dict[str, Any], str | None], None]:
         counters["step"] += 1
         step_id = f"step-{counters['step']}"
-        usage["tool_calls"] += 1
         emit(
             "step.started",
             {
                 "step_id": step_id,
-                "kind": "tool",
-                "name": call.name,
+                "kind": kind,
+                "name": name,
                 "phase": None,
-                "input": call.input,
+                "input": input,
             },
         )
         started = time.monotonic()
@@ -70,6 +73,12 @@ async def run_agent(
                 },
             )
 
+        return close
+
+    async def execute(call: ToolCall) -> ToolResult:
+        usage["tool_calls"] += 1
+        close = open_step("tool", call.name, call.input)
+        step_id = f"step-{counters['step']}"
         ctx = ToolContext(project=project, run_id=run_id)
         try:
             tool = registry.get(call.name)
@@ -87,6 +96,7 @@ async def run_agent(
             return ToolResult(call.id, {"error": message}, is_error=True)
         close("ok", output, None)
         if ctx.revision is not None:
+            counters["revisions"] += 1
             emit(
                 "revision.created",
                 {
@@ -98,6 +108,19 @@ async def run_agent(
                 },
             )
         return ToolResult(call.id, output)
+
+    async def run_gate(gate: CompletionGate) -> GateOutcome | None:
+        close = open_step("check", "verify_design", {})
+        try:
+            outcome = await gate.check(project)
+        except asyncio.CancelledError:
+            close("error", {}, "cancelled")
+            raise
+        except Exception as exc:  # noqa: BLE001 - a crashing gate must not crash the run
+            close("error", {"error": type(exc).__name__}, type(exc).__name__)
+            return None
+        close("ok", outcome.report, None)
+        return outcome
 
     try:
         while True:
@@ -128,6 +151,19 @@ async def run_agent(
                 )
             messages.append(ChatMessage("assistant", turn.text, list(turn.tool_calls)))
             if not turn.tool_calls:
+                if gate is None or counters["revisions"] == 0:
+                    return finish("completed")
+                if cancelled():
+                    return finish("cancelled")
+                outcome = await run_gate(gate)
+                if (
+                    outcome is not None
+                    and outcome.verdict == Verdict.REPAIR
+                    and counters["repairs"] < gate.max_repair_rounds
+                ):
+                    counters["repairs"] += 1
+                    messages.append(ChatMessage("user", outcome.feedback))
+                    continue
                 return finish("completed")
             results = []
             for call in turn.tool_calls:

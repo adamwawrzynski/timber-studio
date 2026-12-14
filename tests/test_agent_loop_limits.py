@@ -201,3 +201,36 @@ async def test_deltas_concatenate_to_final_message() -> None:
     message = _steps(emit, "assistant.message")[0]
     assert "".join(d["text"] for d in deltas) == "Hello big world"
     assert {d["message_id"] for d in deltas} == {message["message_id"]}
+
+
+@pytest.mark.requirement("AGENT-LOOP-030.S1")
+@pytest.mark.anyio
+async def test_already_cancelled_never_calls_the_provider() -> None:
+    emit = EventRecorder()
+    provider = FakeProvider([turn("never")])
+    result = await _run(provider, emit, cancelled=lambda: True)
+    assert provider.calls == []
+    assert emit.types == ["run.finished"]
+    assert emit.events[0][1]["status"] == "cancelled"
+    assert emit.events[0][1]["usage"]["iterations"] == 0
+    assert result.status == "cancelled"
+
+
+@pytest.mark.requirement("AGENT-LOOP-030.S2")
+@pytest.mark.anyio
+async def test_task_cancelled_while_awaiting_the_provider() -> None:
+    entered = asyncio.Event()
+
+    class Hanging:
+        async def complete(self, messages, tool_specs, on_text=None):
+            entered.set()
+            await asyncio.sleep(3600)
+
+    emit = EventRecorder()
+    task = asyncio.ensure_future(_run(Hanging(), emit))
+    await asyncio.wait_for(entered.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert emit.types == ["run.finished"]
+    assert emit.events[0][1]["status"] == "cancelled"

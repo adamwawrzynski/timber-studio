@@ -1,3 +1,4 @@
+import sys
 from types import SimpleNamespace
 from typing import Any
 
@@ -9,7 +10,13 @@ from src.agent.providers.anthropic import AnthropicProvider
 from src.agent.providers.base import ProviderUnavailable
 from src.agent.providers.scripted import ScriptedProvider
 from src.agent.testing import EventRecorder, InMemoryProjectState
-from src.agent.types import ChatMessage, ToolResult, ToolSpec
+from src.agent.types import (
+    AssistantTurn,
+    ChatMessage,
+    ToolCall,
+    ToolResult,
+    ToolSpec,
+)
 
 
 async def _plant_stand() -> EventRecorder:
@@ -111,3 +118,99 @@ def test_anthropic_without_key_fails_early(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(ProviderUnavailable) as excinfo:
         AnthropicProvider()
     assert "sk-" not in str(excinfo.value)
+
+
+def _stub(text: str = "ok") -> StubMessages:
+    blocks = [SimpleNamespace(type="text", text=text)] if text else []
+    return StubMessages(
+        SimpleNamespace(
+            content=blocks, usage=SimpleNamespace(input_tokens=1, output_tokens=1)
+        )
+    )
+
+
+@pytest.mark.requirement("AGENT-LOOP-033.S1")
+@pytest.mark.anyio
+async def test_injected_client_needs_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    messages = _stub()
+    turn = await AnthropicProvider(client=SimpleNamespace(messages=messages)).complete(
+        [ChatMessage("user", "hi")], []
+    )
+    assert turn.text == "ok" and len(messages.requests) == 1
+
+
+@pytest.mark.requirement("AGENT-LOOP-033.S2")
+def test_missing_package_fails_with_provider_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        sys.modules, "anthropic", None
+    )  # makes `import anthropic` raise
+    with pytest.raises(ProviderUnavailable) as excinfo:
+        AnthropicProvider(api_key="sk-secret-key")
+    assert "sk-secret-key" not in str(excinfo.value)
+
+
+@pytest.mark.requirement("AGENT-LOOP-034.S1")
+@pytest.mark.anyio
+async def test_system_prompt_is_optional() -> None:
+    with_system, without = _stub(), _stub()
+    history = [ChatMessage("user", "hi")]
+    await AnthropicProvider(
+        client=SimpleNamespace(messages=with_system), system="Be brief"
+    ).complete(history, [])
+    await AnthropicProvider(client=SimpleNamespace(messages=without)).complete(
+        history, []
+    )
+    assert with_system.requests[0]["system"] == "Be brief"
+    assert "system" not in without.requests[0]
+
+
+@pytest.mark.requirement("AGENT-LOOP-034.S2")
+@pytest.mark.anyio
+async def test_user_and_empty_text_assistant_messages() -> None:
+    messages = _stub()
+    history = [
+        ChatMessage("user", "build"),
+        ChatMessage("assistant", "", [ToolCall("t1", "add_part", {"name": "Leg"})]),
+    ]
+    await AnthropicProvider(client=SimpleNamespace(messages=messages)).complete(
+        history, []
+    )
+    user, assistant = messages.requests[0]["messages"]
+    assert user == {"role": "user", "content": "build"}
+    assert assistant["content"] == [
+        {"type": "tool_use", "id": "t1", "name": "add_part", "input": {"name": "Leg"}}
+    ]
+
+
+@pytest.mark.requirement("AGENT-LOOP-034.S3")
+@pytest.mark.anyio
+async def test_one_delta_per_turn() -> None:
+    chunks: list[str] = []
+    provider = AnthropicProvider(client=SimpleNamespace(messages=_stub("whole text")))
+    await provider.complete([ChatMessage("user", "hi")], [], chunks.append)
+    assert chunks == ["whole text"]
+    empty = AnthropicProvider(client=SimpleNamespace(messages=_stub("")))
+    await empty.complete([ChatMessage("user", "hi")], [], chunks.append)
+    assert chunks == ["whole text"]
+
+
+@pytest.mark.requirement("AGENT-LOOP-035.S1")
+@pytest.mark.anyio
+async def test_exhausted_script_answers_done() -> None:
+    provider = ScriptedProvider([AssistantTurn("first")])
+    await provider.complete([], [])
+    turn = await provider.complete([], [])
+    assert (turn.text, turn.tool_calls) == ("Done.", [])
+
+
+@pytest.mark.requirement("AGENT-LOOP-035.S2")
+@pytest.mark.anyio
+async def test_callable_turn_sees_the_history() -> None:
+    provider = ScriptedProvider([lambda msgs: AssistantTurn(f"saw {len(msgs)}")])
+    turn = await provider.complete(
+        [ChatMessage("user", "a"), ChatMessage("user", "b")], []
+    )
+    assert "2" in turn.text

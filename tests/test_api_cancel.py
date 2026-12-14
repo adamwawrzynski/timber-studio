@@ -143,3 +143,39 @@ async def test_cancel_unknown_run(tmp_path) -> None:
     async with client_for(make_app(tmp_path)) as client:
         response = await client.post("/api/runs/nope/cancel")
     assert response.status_code == 404 and "detail" in response.json()
+
+
+@pytest.mark.requirement("BACKEND-API-022.S1")
+async def test_cancel_of_run_without_flag_in_this_process(tmp_path) -> None:
+    app = make_app(tmp_path)
+    async with client_for(app) as client:
+        pid = await new_project(client)
+        run_id = app.state.store.create_run(
+            pid
+        )  # running in the db, unknown to the manager
+        response = await client.post(f"/api/runs/{run_id}/cancel")
+    assert response.status_code == 200
+    assert app.state.store.get_run(run_id).status == "running"
+    assert app.state.store.list_events(run_id) == []
+
+
+@pytest.mark.requirement("BACKEND-API-022.S2")
+async def test_runner_cancelled_from_outside(tmp_path) -> None:
+    async def runner(ctx) -> None:
+        raise asyncio.CancelledError
+
+    app = make_app(tmp_path, runner)
+    async with client_for(app) as client:
+        pid = await new_project(client)
+        run_id = await post_run(client, pid)
+        await app.state.manager.wait(run_id)
+    finished = app.state.store.list_events(run_id)[-1]
+    assert finished.type == "run.finished"
+    assert (finished.payload.status, finished.payload.error) == ("cancelled", None)
+
+
+@pytest.mark.requirement("BACKEND-API-022.S3")
+async def test_ensure_finished_on_unknown_run(tmp_path) -> None:
+    app = make_app(tmp_path)
+    app.state.manager.ensure_finished("nope", "failed", "x")
+    assert app.state.store.list_events("nope") == []

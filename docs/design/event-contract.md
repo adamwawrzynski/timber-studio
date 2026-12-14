@@ -9,7 +9,7 @@ no CadQuery/GLB, no auth, no BYOK UI, no LangGraph (see "Decisions").
 
 - Backend: FastAPI + Pydantic v2 + stdlib `sqlite3`; SSE via `StreamingResponse` (no extra SSE dependency); `uvicorn`; `httpx` for tests.
 - Agent loop: a small hand-written async loop (provider → tool calls → observe → repeat) with deterministic budgets. LangGraph is deferred to the checkpointing milestone; the loop sits behind `run_agent(...)` so it can be swapped.
-- LLM providers: `ScriptedProvider` (deterministic, no key, used by tests and the "demo" mode) and `AnthropicProvider` (optional extra `anthropic`, key from `ANTHROPIC_API_KEY`, lazy import).
+- LLM providers: `ScriptedProvider` (deterministic, no key, used by tests and the "demo" mode) `AnthropicProvider` (optional extra `anthropic`, key from `ANTHROPIC_API_KEY`, lazy import) and `OpenAIProvider` (optional extra `openai`, key from `OPENAI_API_KEY`, default model `gpt-4.1-mini`, lazy import); select with `TIMBER_PROVIDER=scripted|anthropic|openai`.
 - Demo tools (effects visible in the app): `add_part`, `remove_part`, `get_project_summary`. Geometry is a box primitive rendered by Three.js directly from the parts JSON (no CAD, no GLB yet).
 - Sandbox tooling: use `command uv` / `command pnpm` (the shell wrappers fail), set `UV_CACHE_DIR=$TMPDIR/uvcache`; system `python3` is 3.9, so run repo scripts with `uv run python`.
 - Layout: `src/domain/` (schemas), `src/store/` (sqlite), `src/agent/`, `src/api/`; frontend in `web/` (Vite + React + TypeScript + React Three Fiber + Vitest); Vite dev server proxies `/api` to `http://127.0.0.1:8000`.
@@ -36,7 +36,7 @@ AgentEvent { seq: int (1-based, gap-free per run), run_id: str, project_id: str,
 
 | type | payload |
 |---|---|
-| `run.started` | `{ user_message_id, provider: "scripted"\|"anthropic", model: str }` |
+| `run.started` | `{ user_message_id, provider: "scripted"\|"anthropic"\|"openai", model: str }` |
 | `assistant.delta` | `{ message_id, text }` (text chunk, append in order) |
 | `assistant.message` | `{ message_id, text }` (final full text; replaces deltas) |
 | `step.started` | `{ step_id, kind: "tool"\|"skill"\|"code"\|"check"\|"plan"\|"ask", name, phase: str\|null, input: object }` |
@@ -53,7 +53,7 @@ UI icon set. `phase` is a free string; this slice's loop uses `null` and the UI 
 | Method + path | Behaviour |
 |---|---|
 | `GET /health` | `{ "status": "ok" }` |
-| `GET /config` | `{ "provider": "scripted"\|"anthropic", "has_key": bool }` — `has_key` is true for `scripted`, and false when provider is anthropic and no key is configured |
+| `GET /config` | `{ "provider": "scripted"\|"anthropic"\|"openai", "has_key": bool }` — `has_key` is true for `scripted`, and false when the provider is anthropic or openai and its key is not configured |
 | `POST /projects` `{name}` | 201 `Project` |
 | `GET /projects/{id}` | `{ project, current_revision: Revision\|null }`; 404 `{detail}` if unknown |
 | `GET /projects/{id}/messages` | `[Message]` oldest first |
@@ -115,3 +115,24 @@ boxes and updates on `revision.created`. Selecting a part prefixes the message t
 resume from the last `seq`. In-chat states: no key (`/config.has_key=false`; scripted always reports `true`), lost connection (stream dropped before `run.finished`;
 "Retry now" re-subscribes with `after=<last seq>`, "Stay offline" dismisses), budget reached (`run.finished.status=budget_exceeded`). All strings via i18n (EN).
 Not in this slice: Assembly/Analysis tabs, Trace, History/Compare, References, Requirements, Replay, Parts list panel, auth.
+
+## Slice 2 additions (specs approved by the user; implementation pending)
+
+Everything above stays valid. These three changes (`add-geometry-kernel`, `add-verification-gate`, `add-verdict-ui`) add no event type and change no existing schema.
+
+- **Geometry** (`add-geometry-kernel`): `src/geometry/` holds the kernel port (`GeometryKernel.build(parts) -> BuiltModel`: `measure`, `common_volume_mm3`, `distance_mm`, `mesh`) and a **CadQuery**
+  adapter (the user's choice; world axes rotation Z, then Y, then X). World space is millimetres, y up, rotation in three.js `XYZ` Euler order, i.e. the same convention as `partToMesh`. New endpoint: `GET /projects/{id}/revisions/{n}/model.glb` →
+  `model/gltf-binary` (one node per part named by the part id, metres, y up, flat-shaded, deterministic bytes; `404` unknown, `503` no usable kernel; immutable cache header).
+  The web viewport still draws boxes from the parts JSON in this slice.
+- **Verification** (`add-verification-gate`): `src/verify/` holds `VerificationReport { revision_id, revision_number, verdict: "PASS"|"REPAIR"|"INCONCLUSIVE", stale, summary, checks[] }` with
+  per-check statuses `PASS|FAIL|WARNING|NOT_EVALUATED|INCONCLUSIVE|STALE`. A report travels as the `output` of a step named `verify_design`: `kind="check"` when the harness runs it
+  (completion gate), `kind="tool"` when the agent calls the `verify_design` tool. `output.summary` is a one-line text, which the run card already shows.
+  New endpoint: `GET /projects/{id}/verification` → `{ revision_number|null, report|null, stale }`, derived from stored events and marked stale when the report's revision is not the current one.
+- **Agent loop**: `run_agent(..., gate: CompletionGate | None = None)`. When the model ends a turn after the run created a revision, the gate runs as a `kind="check"` step; `REPAIR` feeds the findings back
+  as a user message (default 2 repair rounds, inside the normal iteration budget); `run.finished.status` stays `completed` (an unverified design is not a failed run). `ProjectState` gains `current_revision()`.
+- **Composition**: `create_default_app()` also reads `TIMBER_VERIFY` (`off` disables the gate) and `TIMBER_WARMUP` (`off` skips the background kernel import).
+- **Verdict display** (`add-verdict-ui`, web only): the web reads a report from the `output` of a finished `verify_design` step (`name === "verify_design"`, `status ok`, output validates as
+  `{ revision_id, revision_number, verdict, stale, summary, checks[{ check_id, status, required, message, part_ids, details }] }`; `details` is ignored). Step lines and the drawer show that
+  report as it was when the step ran (history, never relabelled). The top-bar chip uses `GET /projects/{id}/verification` (`{ revision_number|null, report|null, stale }`), re-read when the
+  current revision number changes and when a run ends; `stale: true` means verdict `INCONCLUSIVE` with every check `STALE`, so the chip shows "Stale" plus the report's own revision struck
+  through. Labels: Pass / Needs repair / Inconclusive / Stale / Not verified, each with its own shape icon (never colour alone).
