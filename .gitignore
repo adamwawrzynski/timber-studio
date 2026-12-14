@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.log
+.venv/
+virtualenv/
+
+# Docker
+.env
+
+# Data
+data/
+*.pt
+.DS_Store
+.python-version
+
+.worktrees/
+.*_cache/
+.claude/*
+!.claude/settings.json
+
+# Test artifacts
+.coverage
+.pytest_cache/
+htmlcov/
+
+docs/specs/
+docs/plans/
+docs/superpowers/
+
+.superpowers/
