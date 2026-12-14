@@ -1,0 +1,268 @@
+## ADDED Requirements
+
+### Requirement: WEB-FRONTEND-001 — App shell layout
+The web app SHALL render a two-pane workspace: a 56 px top bar, a 440 px chat pane on the left and a live 3D viewport filling the rest. It MUST NOT render any other permanent panel (no inspector, timeline, status bar or rail). The top bar SHALL show the product logo, the project name, the tabs Design / Assembly / Analysis and the current revision label. Assembly and Analysis SHALL be shown as unavailable.
+
+#### Scenario: WEB-FRONTEND-001.S1 — Two-pane workspace
+- **WHEN** the app renders with a loaded project
+- **THEN** it exposes exactly these landmarks: a banner (top bar), a region named "Design chat" and a main region containing the 3D viewport
+- **AND** the layout uses the tokens `--topbar-height: 56px` and `--chat-width: 440px`
+
+#### Scenario: WEB-FRONTEND-001.S2 — Unavailable tabs
+- **WHEN** the top bar renders
+- **THEN** the Design tab is selected (`aria-selected="true"`)
+- **AND** the Assembly and Analysis tabs are `aria-disabled="true"` and activating them changes nothing
+
+### Requirement: WEB-FRONTEND-002 — Project bootstrap
+On load the app SHALL obtain a project: reuse the project id stored in `localStorage` when it exists, otherwise create one with `POST /api/projects`. It SHALL then load the project, its current revision, its messages and its runs (`GET /api/projects/{id}/runs`, oldest first), fetch `GET /api/runs/{run_id}` for each run, and render them (user messages from the stored messages, run cards from the runs' events). A stored id that the backend does not know (404) MUST be discarded and replaced by a new project.
+
+#### Scenario: WEB-FRONTEND-002.S1 — First visit creates a project
+- **WHEN** the app loads and `localStorage` holds no project id
+- **THEN** it calls `POST /api/projects`, stores the returned id and shows the new project's name in the top bar
+
+#### Scenario: WEB-FRONTEND-002.S2 — Returning visit restores state
+- **WHEN** the app loads with a stored project id that the backend knows
+- **THEN** it does not create a project, renders the stored user messages in order, each followed by its run's card, and passes the current revision's parts to the viewport
+
+#### Scenario: WEB-FRONTEND-002.S3 — Unknown stored project is replaced
+- **WHEN** `GET /api/projects/{id}` answers 404 for the stored id
+- **THEN** the stored id is removed, a new project is created and stored, and the chat starts empty
+
+### Requirement: WEB-FRONTEND-003 — Sending a message
+The composer SHALL send the user's text with `POST /api/projects/{id}/runs` and then follow the returned run. Whitespace-only input MUST NOT be sent. While the POST is in flight the composer SHALL be disabled; the user message SHALL be appended to the chat only when the POST returns 202. While a run is active the send action SHALL be disabled with a progress label and a Stop action SHALL be available. A 409, 404, 422 or network failure MUST be shown as an alert, MUST NOT add a user message and MUST keep the typed text in the composer.
+
+#### Scenario: WEB-FRONTEND-003.S1 — Submit starts and follows a run
+- **WHEN** the user submits "Add a shelf" (Enter, Shift+Enter inserts a newline)
+- **THEN** the app posts `{message: "Add a shelf"}` and, once the POST returns 202 with a `run_id`, appends the user message to the chat, clears the composer and subscribes to the events of that run
+
+#### Scenario: WEB-FRONTEND-003.S2 — Empty input is not sent
+- **WHEN** the composer contains only whitespace
+- **THEN** the send action is disabled and submitting issues no request
+
+#### Scenario: WEB-FRONTEND-003.S3 — Active run locks the composer
+- **WHEN** a run is in status `running`
+- **THEN** the send action is disabled and labelled "Working…", and a Stop action is enabled
+
+#### Scenario: WEB-FRONTEND-003.S4 — Active-run conflict is reported
+- **WHEN** `POST /api/projects/{id}/runs` answers 409
+- **THEN** an element with `role="alert"` explains that a run is already active, no user message is added and the typed text stays in the composer
+
+#### Scenario: WEB-FRONTEND-003.S5 — Composer is disabled while the POST is in flight
+- **WHEN** the user submits a message and the `POST .../runs` request has not resolved yet
+- **THEN** the send action is disabled, no second request can be issued, and no user message has been added to the chat yet
+
+#### Scenario: WEB-FRONTEND-003.S6 — Other failures add nothing
+- **WHEN** `POST /api/projects/{id}/runs` answers 404 or 422, or fails with a network error
+- **THEN** an element with `role="alert"` shows the error text, no user message is added and the typed text stays in the composer
+
+### Requirement: WEB-FRONTEND-004 — Event stream client with resume
+The app SHALL read run events from `GET /api/runs/{run_id}/events` using `fetch` and a Server-Sent Events parser, and SHALL deliver them in order as `AgentEvent` objects. When the stream ends or fails before `run.finished`, the client SHALL resubscribe with `?after=<last seq>` (until the attempt limit of WEB-FRONTEND-012 is reached) and MUST discard any event whose `seq` it has already processed. After `run.finished` the client MUST close the stream and MUST NOT reconnect. When a sequence gap is detected, the client SHALL rebuild the run from `GET /api/runs/{run_id}`.
+
+#### Scenario: WEB-FRONTEND-004.S1 — SSE frames are parsed
+- **WHEN** the response body arrives split at arbitrary byte boundaries, with comment lines and `id:`/`event:`/`data:` fields
+- **THEN** the client emits one `AgentEvent` per complete frame, in order, and nothing for partial frames or comments
+
+#### Scenario: WEB-FRONTEND-004.S2 — Resume after a dropped stream
+- **WHEN** the stream ends after the event with `seq` 5 and no `run.finished` was seen
+- **THEN** the client requests `/api/runs/{run_id}/events?after=5` and events with `seq` ≤ 5 that arrive again are ignored
+
+#### Scenario: WEB-FRONTEND-004.S3 — Stream closes on run.finished
+- **WHEN** a `run.finished` event is received
+- **THEN** the subscription resolves, the connection is closed and no further request is made
+
+#### Scenario: WEB-FRONTEND-004.S4 — Sequence gap triggers resync
+- **WHEN** an event arrives with `seq` greater than the last processed `seq` + 1
+- **THEN** the client fetches `GET /api/runs/{run_id}` and rebuilds the run view from the returned `events`
+
+### Requirement: WEB-FRONTEND-005 — Run view-model reducer
+A pure reducer SHALL fold `AgentEvent`s into a Run view-model holding: status, provider and model, steps (id, kind, name, phase, input, output, error, status, duration), assistant text per message id, created revisions, usage, last processed `seq`, start and finish timestamps. Events whose `seq` is not greater than the last processed one MUST be ignored. Unknown event types MUST be ignored without throwing.
+
+#### Scenario: WEB-FRONTEND-005.S1 — Step lifecycle
+- **WHEN** `step.started` and then `step.finished` (status `error`, error "bad input") arrive for the same `step_id`
+- **THEN** the step goes from `running` to `error` and carries the output, error text and `duration_ms`
+
+#### Scenario: WEB-FRONTEND-005.S2 — Assistant text assembly
+- **WHEN** `assistant.delta` events for one `message_id` arrive, followed by `assistant.message`
+- **THEN** the deltas are concatenated in order while streaming, and the final message text replaces them
+
+#### Scenario: WEB-FRONTEND-005.S3 — Duplicates, gaps and unknown types
+- **WHEN** an event with an already processed `seq` arrives, or an event of an unknown type, or an event with a gap
+- **THEN** the first two leave the state unchanged and the gap sets `needsResync` without applying the event
+
+#### Scenario: WEB-FRONTEND-005.S4 — Run completion
+- **WHEN** `run.finished` arrives with status `budget_exceeded` and usage
+- **THEN** the view-model status is `budget_exceeded`, usage is stored and the finish timestamp is set
+
+### Requirement: WEB-FRONTEND-006 — Run card
+Each run SHALL appear in the chat as a "Run #N" card, where N is the 1-based position of the run in the project's runs list (`GET /api/projects/{id}/runs`, oldest first); a run started in this session gets the next number. The header SHALL show the run number, a status label and the duration. Every step SHALL be a line showing the tool name in monospace, a short result and its duration, with a status indicator made of a shape icon and a text label. A step with status `error` MUST stay expanded and be announced with `role="alert"`; running steps MUST be announced politely (`aria-live="polite"`). A `revision.created` event SHALL appear as a "Rev.NN saved" line.
+
+#### Scenario: WEB-FRONTEND-006.S1 — Card header and step lines
+- **WHEN** a finished run, the first in the project's runs list, has two successful tool steps
+- **THEN** the card shows "Run #1", a "completed" status and the run duration, and two lines in event order, each with name, result summary, duration, a status icon and the text "ok"
+
+#### Scenario: WEB-FRONTEND-006.S2 — Errors stay expanded and announced
+- **WHEN** a step finishes with status `error` and error text "unknown part P-099"
+- **THEN** the line shows the error text inside a `role="alert"` element, and a still-running step shows a spinner and the text "running"
+
+#### Scenario: WEB-FRONTEND-006.S3 — Revision line
+- **WHEN** a `revision.created` event with number 6 arrives
+- **THEN** the card shows a line "Rev.06 saved" after the step that produced it
+
+### Requirement: WEB-FRONTEND-007 — Step detail drawer
+Activating a step line (click or Enter/Space) SHALL open a drawer over the right side of the viewport with the step's name, kind, status, duration, the Input, the Output, the error when present, and a Raw view with the step's events as JSON. Escape or the close button SHALL close the drawer and return focus to the step line that opened it.
+
+#### Scenario: WEB-FRONTEND-007.S1 — Drawer shows step details
+- **WHEN** the user activates the line of a finished `add_part` step
+- **THEN** a dialog opens showing its input JSON, output JSON, status and duration, and a Raw tab with the `step.started` and `step.finished` events
+
+#### Scenario: WEB-FRONTEND-007.S2 — Drawer closes and restores focus
+- **WHEN** the drawer is open and the user presses Escape
+- **THEN** the drawer closes and keyboard focus is on the step line that opened it
+
+### Requirement: WEB-FRONTEND-008 — Chat transcript
+The chat SHALL show, in order, each stored user message followed by the card of the run it started (matched by the message's `run_id`). Assistant text SHALL come only from run events (`assistant.delta` / `assistant.message` folded by the reducer) and SHALL be shown inside that run's card; stored assistant Messages MUST NOT be rendered. Assistant text SHALL stream into an `aria-live="polite"` region as deltas arrive and be replaced by the final message. After a reload the app SHALL rebuild run cards from `GET /api/projects/{id}/runs` plus `GET /api/runs/{run_id}` for each listed run (including runs that produced no assistant message), and resume streaming for a run that is still `running`.
+
+#### Scenario: WEB-FRONTEND-008.S1 — Streaming answer
+- **WHEN** `assistant.delta` events "Adding " and "a shelf." arrive and then `assistant.message` "Added a shelf."
+- **THEN** the chat shows "Adding a shelf." after the second delta and "Added a shelf." after the final message, in the same element
+
+#### Scenario: WEB-FRONTEND-008.S2 — Reload during an active run
+- **WHEN** the app loads and the runs list shows the latest run with status `running` whose `GET /api/runs/{run_id}` events end at `seq` 7
+- **THEN** its card is rendered from those stored events and the client subscribes with `?after=7`
+
+#### Scenario: WEB-FRONTEND-008.S3 — Stored assistant messages are not rendered twice
+- **WHEN** the project's messages contain a user message and an assistant message "Done" for run R, and run R's events contain `assistant.message` "Done"
+- **THEN** "Done" appears exactly once, inside run R's card, and the user message appears directly before that card
+
+#### Scenario: WEB-FRONTEND-008.S4 — A run without assistant text is still shown
+- **WHEN** the runs list holds a `failed` run that emitted no `assistant.message` and the stored messages hold only its user message
+- **THEN** the chat shows the user message followed by a "Run #1" card labelled "failed"
+
+### Requirement: WEB-FRONTEND-009 — Viewport rendering of parts
+The viewport SHALL render the current revision's parts as boxes: millimetres converted to scene metres (÷1000), y up, `position_mm` as the box centre, `rotation_deg` converted to radians, colour from `color`. With no parts it SHALL show an empty-state text. On `revision.created` the app SHALL fetch `GET /api/projects/{id}/revisions/{number}` and replace the displayed parts only once the fetch succeeds, so the scene is never empty between revisions.
+
+#### Scenario: WEB-FRONTEND-009.S1 — Part to mesh mapping
+- **WHEN** a part has `size_mm [600, 18, 300]`, `position_mm [0, 450, 0]`, `rotation_deg [0, 90, 0]` and colour `#B98A4E`
+- **THEN** the mesh has size `[0.6, 0.018, 0.3]`, position `[0, 0.45, 0]`, rotation `[0, π/2, 0]` and that colour
+
+#### Scenario: WEB-FRONTEND-009.S2 — Scene content and empty state
+- **WHEN** the viewport receives three parts, and later an empty list
+- **THEN** the scene graph contains three meshes, and then the empty-state text "Nothing designed yet" is shown
+
+#### Scenario: WEB-FRONTEND-009.S3 — Revision swap keeps the scene populated
+- **WHEN** `revision.created` arrives while parts of revision 1 are displayed
+- **THEN** revision 1 stays displayed until the revision 2 request resolves, then revision 2's parts replace it, and a failed request keeps revision 1 and shows an alert
+
+### Requirement: WEB-FRONTEND-010 — Part selection and context chip
+Clicking a part SHALL select it, outline it with the selection style and show a card with its name, id in monospace, material and dimensions. Clicking empty space or pressing Escape SHALL clear the selection. A selected part SHALL appear in the composer as a removable chip `@P-001 Name`, and the text sent for the next message SHALL be prefixed with `@P-001 `. A selection whose part is absent from a newer revision MUST be cleared.
+
+#### Scenario: WEB-FRONTEND-010.S1 — Click selects, click away clears
+- **WHEN** the user clicks the mesh of part `P-002` and then empty space
+- **THEN** the selection card shows its name, `P-002`, material and size in mm, and afterwards no card is shown
+
+#### Scenario: WEB-FRONTEND-010.S2 — Selection becomes message context
+- **WHEN** part `P-001` named "Shelf" is selected and the user sends "make it thicker"
+- **THEN** the composer shows the chip "@P-001 Shelf" and the request body message is "@P-001 make it thicker"
+
+#### Scenario: WEB-FRONTEND-010.S3 — Selection pruned on new revision
+- **WHEN** the selected part is not present in the next revision
+- **THEN** the selection and the chip are cleared
+
+### Requirement: WEB-FRONTEND-011 — No-key state
+When `GET /api/config` reports `has_key: false` the chat SHALL show an in-chat callout "Live design needs a model key." with a short instruction, SHALL disable the composer and MUST NOT send run requests. The state MUST NOT be a blocking dialog.
+
+#### Scenario: WEB-FRONTEND-011.S1 — Missing key
+- **WHEN** the config answer is `{provider: "anthropic", has_key: false}`
+- **THEN** the callout is shown inside the chat, the composer send action is disabled and no `POST .../runs` is made
+
+#### Scenario: WEB-FRONTEND-011.S2 — Key present
+- **WHEN** the config answer is `{provider: "scripted", has_key: true}` or `{provider: "anthropic", has_key: true}`
+- **THEN** no key callout is shown and the composer is enabled
+
+### Requirement: WEB-FRONTEND-012 — Connection-lost state
+While the event stream of an unfinished run is dropped the chat SHALL show "Reconnecting…" with "Attempt n of 5", retrying with increasing delays and resuming from the last `seq`. After five failed attempts it SHALL show "Connection lost." with Retry now and Stay offline actions. Retry now SHALL start a new attempt series; Stay offline SHALL dismiss the callout and keep the progress already shown. The state MUST NOT block the page.
+
+#### Scenario: WEB-FRONTEND-012.S1 — Automatic reconnection
+- **WHEN** the stream drops and the first retry is pending
+- **THEN** an `aria-live="polite"` element shows "Reconnecting…" and "Attempt 1 of 5", and the delay before attempt n+1 is greater than before attempt n
+
+#### Scenario: WEB-FRONTEND-012.S2 — Manual retry after exhaustion
+- **WHEN** five attempts have failed
+- **THEN** "Connection lost." with Retry now and Stay offline is shown, Retry now resubscribes with `after=<last seq>`, and Stay offline removes the callout while the run card keeps its steps
+
+### Requirement: WEB-FRONTEND-013 — Budget-reached state
+When a run finishes with status `budget_exceeded` the chat SHALL show an in-chat callout "Budget reached." stating the number of iterations used and that the latest revision is saved, and SHALL keep that revision in the viewport. A "Stop here" action SHALL dismiss the callout. The composer MUST remain usable.
+
+#### Scenario: WEB-FRONTEND-013.S1 — Budget callout
+- **WHEN** `run.finished` with status `budget_exceeded` and `usage.iterations` 8 arrives after `revision.created` number 7
+- **THEN** the callout "Budget reached." mentions 8 iterations and "Rev.07", the viewport still shows revision 7, the composer is enabled, and "Stop here" removes the callout
+
+### Requirement: WEB-FRONTEND-014 — Cancel and failure
+During a run, the Stop action SHALL call `POST /api/runs/{run_id}/cancel`. A run that ends `cancelled` SHALL be labelled "cancelled" in its card. A run that ends `failed` SHALL show its error text in a `role="alert"` element.
+
+#### Scenario: WEB-FRONTEND-014.S1 — Stop cancels the run
+- **WHEN** the user activates Stop on a running run and `run.finished` with status `cancelled` arrives
+- **THEN** `POST /api/runs/{run_id}/cancel` was called once, the card shows "cancelled" and the composer is enabled again
+
+#### Scenario: WEB-FRONTEND-014.S2 — Failed run
+- **WHEN** `run.finished` arrives with status `failed` and error "provider timeout"
+- **THEN** the card shows "failed" and "provider timeout" inside a `role="alert"` element
+
+### Requirement: WEB-FRONTEND-015 — Accessibility and motion
+Every interactive element SHALL have an accessible name and a visible focus ring (2 px primary with a 2 px white gap). Icon-only buttons MUST have `aria-label`. Icons MUST be SVG and no emoji SHALL be used. A status MUST be conveyed by shape icon plus text label, never by colour alone. When the user prefers reduced motion, the app MUST NOT animate the viewport (no cross-fade, no auto-rotate, no camera easing) and MUST NOT pulse indicators.
+
+#### Scenario: WEB-FRONTEND-015.S1 — Accessible names and focus ring
+- **WHEN** the full app renders with a run containing a failed step
+- **THEN** every button, tab and textbox has a non-empty accessible name, and the global focus style in the stylesheet uses `--primary` with a 2 px outline and a 2 px offset
+
+#### Scenario: WEB-FRONTEND-015.S2 — Status badge is not colour-only
+- **WHEN** the status badge renders for `running`, `ok`, `error` and `cancelled`
+- **THEN** each contains an `svg` and a distinct text label
+
+#### Scenario: WEB-FRONTEND-015.S3 — Reduced motion
+- **WHEN** `prefers-reduced-motion: reduce` matches
+- **THEN** `useReducedMotion()` returns true, the viewport swaps revisions without a transition and `OrbitControls` damping and auto-rotate are disabled
+
+### Requirement: WEB-FRONTEND-016 — Internationalisation scaffolding
+Every user-visible string SHALL come from the message catalog through a `t(key, params)` function; the catalog SHALL be English for now. A missing key MUST render the key itself and warn in development.
+
+#### Scenario: WEB-FRONTEND-016.S1 — Strings come from the catalog
+- **WHEN** the app renders with a catalog override that changes `composer.send` to "Wyślij"
+- **THEN** the send action shows "Wyślij"
+
+#### Scenario: WEB-FRONTEND-016.S2 — Missing key fallback
+- **WHEN** `t("does.not.exist")` is called
+- **THEN** it returns "does.not.exist" and logs one development warning
+
+### Requirement: WEB-FRONTEND-017 — Design tokens
+`web/src/styles/tokens.css` SHALL define the colour, typography, spacing, radius, shadow and z-index tokens of `design-system/MASTER.md` as CSS custom properties with the exact values given there, plus the layout tokens `--topbar-height` and `--chat-width`. Colour literals MUST NOT appear in other stylesheets or components, except in `src/viewport/sceneTheme.ts` for 3D scene colours.
+
+#### Scenario: WEB-FRONTEND-017.S1 — Tokens match the design system
+- **WHEN** `tokens.css` is parsed
+- **THEN** it defines `--canvas #F6F2EA`, `--surface #FFFFFF`, `--ink #1F1B16`, `--ink-muted #5C5347`, `--line-control #8A8072`, `--primary #1F5C3F`, `--primary-tint #E3F3EA` and the PASS and FAIL text and tint colours with the values from MASTER.md
+
+#### Scenario: WEB-FRONTEND-017.S2 — No stray colour literals
+- **WHEN** all `.css`, `.ts` and `.tsx` files under `web/src` other than `tokens.css`, `sceneTheme.ts` and tests are scanned for hex colour literals
+- **THEN** none is found
+
+### Requirement: WEB-FRONTEND-018 — API client
+All backend access SHALL go through a typed client under `web/src/api` that uses the relative base path `/api`, sends and receives JSON and exposes TypeScript types mirroring the contract schemas (`Project`, `Part`, `Revision`, `Message`, `RunSummary`, `AgentEvent`). A non-2xx answer MUST raise an `ApiError` carrying the status and the `detail` text, where `detail` is either a string or (FastAPI 422) a list of `{msg}` objects whose messages are joined into one readable string; a network failure MUST raise an `ApiError` with status 0.
+
+#### Scenario: WEB-FRONTEND-018.S1 — Error mapping
+- **WHEN** a request answers 404 with `{detail: "project not found"}`, and another fails with a network error
+- **THEN** the first raises `ApiError` with status 404 and message "project not found", the second raises `ApiError` with status 0
+
+#### Scenario: WEB-FRONTEND-018.S2 — Validation detail list becomes one message
+- **WHEN** a request answers 422 with `{detail: [{msg: "field required"}, {msg: "value is not a valid string"}]}`
+- **THEN** it raises `ApiError` with status 422 and message "field required; value is not a valid string"
+
+### Requirement: WEB-FRONTEND-019 — Requirement coverage for Vitest tests
+`scripts/check_requirement_coverage.py` SHALL also count a Vitest test as covering an ID when the test's title string, written on the same line as `it(` or `test(` in a file matching `web/src/**/*.test.ts` or `*.test.tsx`, contains the ID in square brackets, for example `it("[WEB-FRONTEND-004.S2] resumes after a dropped stream", …)`. Such tests SHALL be reported with the node id `<file>::<title>` and follow the same exactly-one rule as pytest tests. Titles without a bracketed ID and files outside the pattern MUST be ignored.
+
+#### Scenario: WEB-FRONTEND-019.S1 — Tagged Vitest test is counted
+- **WHEN** a `.test.tsx` file under `web/src` contains `it("[WEB-FRONTEND-004.S2] resumes", () => {})`
+- **THEN** `find_all_tested_ids()` maps `WEB-FRONTEND-004.S2` to exactly that one test
+
+#### Scenario: WEB-FRONTEND-019.S2 — Untagged tests and other files are ignored
+- **WHEN** a `.test.tsx` file has `it("renders", …)` and a non-test `.ts` file contains `[WEB-FRONTEND-004.S2]` in a string
+- **THEN** neither contributes to any ID

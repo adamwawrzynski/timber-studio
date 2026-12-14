@@ -1,0 +1,151 @@
+// Hand-mirrored from docs/design/event-contract.md (owned by add-backend-api). Keep in sync with the backend schemas.
+
+export type Vec3 = [number, number, number];
+
+export interface Part {
+  id: string;
+  name: string;
+  kind: "box";
+  size_mm: Vec3;
+  position_mm: Vec3;
+  rotation_deg: Vec3;
+  material: string;
+  color: string;
+}
+
+export interface Revision {
+  id: string;
+  number: number;
+  run_id: string | null;
+  summary: string;
+  parts: Part[];
+  created_at: string;
+}
+
+export interface RevisionSummary extends Omit<Revision, "parts"> {
+  parts_count: number;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface ProjectDetail {
+  project: Project;
+  current_revision: Revision | null;
+}
+
+export interface Message {
+  id: string;
+  project_id: string;
+  role: "user" | "assistant";
+  text: string;
+  run_id: string | null;
+  created_at: string;
+}
+
+export type RunStatus = "running" | "completed" | "failed" | "cancelled" | "budget_exceeded";
+
+export interface RunSummary {
+  run_id: string;
+  status: RunStatus;
+  created_at: string;
+}
+
+export interface RunDetail {
+  run_id: string;
+  project_id: string;
+  status: RunStatus;
+  events: AgentEvent[];
+}
+
+export interface Config {
+  provider: "scripted" | "anthropic";
+  has_key: boolean;
+}
+
+export type StepKind = "tool" | "skill" | "code" | "check" | "plan" | "ask";
+export type StepStatus = "ok" | "error";
+export type FinishStatus = Exclude<RunStatus, "running">;
+
+export interface Usage {
+  input_tokens: number;
+  output_tokens: number;
+  iterations: number;
+  tool_calls: number;
+}
+
+interface EventBase {
+  seq: number;
+  run_id: string;
+  project_id: string;
+  ts: string;
+}
+
+export type AgentEvent = EventBase &
+  (
+    | { type: "run.started"; payload: { user_message_id: string; provider: Config["provider"]; model: string } }
+    | { type: "assistant.delta"; payload: { message_id: string; text: string } }
+    | { type: "assistant.message"; payload: { message_id: string; text: string } }
+    | {
+        type: "step.started";
+        payload: { step_id: string; kind: StepKind; name: string; phase: string | null; input: Record<string, unknown> };
+      }
+    | {
+        type: "step.finished";
+        payload: {
+          step_id: string;
+          status: StepStatus;
+          output: Record<string, unknown>;
+          duration_ms: number;
+          error: string | null;
+        };
+      }
+    | {
+        type: "revision.created";
+        payload: { revision_id: string; number: number; summary: string; step_id: string; parts_changed: string[] };
+      }
+    | { type: "run.finished"; payload: { status: FinishStatus; error: string | null; usage: Usage } }
+  );
+
+export type AgentEventType = AgentEvent["type"];
+
+// ---- view-models shared by the state groups (see design.md "Run view-model") ----
+
+export interface StepView {
+  id: string;
+  kind: StepKind;
+  name: string;
+  phase: string | null;
+  input: Record<string, unknown>;
+  output: Record<string, unknown> | null;
+  error: string | null;
+  status: "running" | StepStatus;
+  durationMs: number | null;
+}
+
+export interface RunView {
+  runId: string;
+  status: RunStatus;
+  provider: Config["provider"] | null;
+  model: string | null;
+  steps: StepView[];
+  messages: Record<string, { text: string; final: boolean }>;
+  messageOrder: string[];
+  revisions: { id: string; number: number; summary: string; stepId: string; partsChanged: string[] }[];
+  usage: Usage | null;
+  lastSeq: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  needsResync: boolean;
+  error: string | null;
+  events: AgentEvent[]; // kept for the drawer's Raw view
+}
+
+export type StreamStatus =
+  | { state: "open" }
+  | { state: "reconnecting"; attempt: number }
+  | { state: "lost" }
+  | { state: "offline" };

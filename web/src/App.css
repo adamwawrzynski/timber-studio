@@ -1,0 +1,24 @@
+/* Two-pane workspace: 56 px top bar, 440 px chat, live viewport fills the rest (no other permanent panel). */
+.workspace {
+  display: grid;
+  grid-template-columns: var(--chat-width) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  grid-template-areas:
+    "topbar topbar"
+    "chat viewport";
+  height: 100%;
+}
+
+.workspace > .topbar {
+  grid-area: topbar;
+}
+
+.workspace > .chat {
+  grid-area: chat;
+}
+
+.workspace > main {
+  grid-area: viewport;
+  position: relative;
+  min-width: 0;
+}

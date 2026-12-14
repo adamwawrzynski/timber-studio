@@ -1,0 +1,33 @@
+// Typed access to the JSON fixtures (JSON imports widen string literals, hence the casts).
+import type { AgentEvent, Config, Message, Project, RunDetail, RunSummary, Revision } from "../types";
+import budgetExceeded from "./run.budget-exceeded.json";
+import configAnthropicKey from "./config.anthropic-key.json";
+import configAnthropicNoKey from "./config.anthropic-no-key.json";
+import configScripted from "./config.scripted.json";
+import errorStep from "./run.error-step.json";
+import failed from "./run.failed.json";
+import messages from "./messages.json";
+import project from "./project.json";
+import revision3Parts from "./revision.3-parts.json";
+import runs from "./runs.json";
+import success from "./run.success.json";
+
+export const fixtures = {
+  project: project as Project,
+  messages: messages as Message[],
+  runs: runs as RunSummary[],
+  revision3Parts: revision3Parts as Revision,
+  config: {
+    scripted: configScripted as Config,
+    anthropicNoKey: configAnthropicNoKey as Config,
+    anthropicKey: configAnthropicKey as Config,
+  },
+  run: {
+    success: success as RunDetail,
+    errorStep: errorStep as RunDetail,
+    budgetExceeded: budgetExceeded as RunDetail,
+    failed: failed as RunDetail,
+  },
+};
+
+export type { AgentEvent };

@@ -1,0 +1,77 @@
+"""Deterministic provider for tests and the keyless demo mode."""
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
+
+Turn = AssistantTurn | Callable[[list[ChatMessage]], AssistantTurn]
+
+
+class ScriptedProvider:
+    def __init__(self, turns: list[Turn]) -> None:
+        self._turns = list(turns)
+        self._calls = 0
+
+    async def complete(
+        self,
+        messages: list[ChatMessage],
+        tool_specs: list[ToolSpec],
+        on_text: Callable[[str], None] | None = None,
+    ) -> AssistantTurn:
+        turn = self._turns.pop(0) if self._turns else AssistantTurn(text="Done.")
+        if callable(turn):
+            turn = turn(messages)
+        if on_text:
+            for chunk in re.findall(r"\S+\s*", turn.text):
+                on_text(chunk)
+        calls = []
+        for call in turn.tool_calls:  # ids are rewritten so every replay is identical
+            self._calls += 1
+            calls.append(ToolCall(f"call_{self._calls}", call.name, call.input))
+        return AssistantTurn(turn.text, calls, Usage(input_tokens=10, output_tokens=5))
+
+    @classmethod
+    def plant_stand(cls) -> "ScriptedProvider":
+        def part(
+            name: str, size: list[float], pos: list[float], color: str = "#c9a66b"
+        ) -> ToolCall:
+            args: dict[str, Any] = {
+                "name": name,
+                "size_mm": size,
+                "position_mm": pos,
+                "material": "oak",
+                "color": color,
+            }
+            return ToolCall("", "add_part", args)
+
+        def summary(messages: list[ChatMessage]) -> AssistantTurn:
+            n = sum(len(m.tool_results) for m in messages)
+            return AssistantTurn(
+                f"The plant stand is ready: {n} parts, about 100 cm tall."
+            )
+
+        return cls(
+            [
+                AssistantTurn(
+                    "I'll start with the base.",
+                    [part("Base", [300, 20, 300], [0, 10, 0])],
+                ),
+                AssistantTurn(
+                    "Now the two uprights.",
+                    [
+                        part("Upright left", [40, 1000, 40], [-130, 520, 0]),
+                        part("Upright right", [40, 1000, 40], [130, 520, 0]),
+                    ],
+                ),
+                AssistantTurn(
+                    "Finally three shelves.",
+                    [
+                        part(f"Shelf {i}", [300, 20, 250], [0, y, 0], "#e0c48e")
+                        for i, y in enumerate((300, 600, 900), 1)
+                    ],
+                ),
+                summary,
+            ]
+        )

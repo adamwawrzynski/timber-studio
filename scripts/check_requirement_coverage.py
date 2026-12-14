@@ -17,6 +17,10 @@ denominator is always the TOTAL number of `#### Scenario:` headings found (ID'd 
 legacy (not yet ID'd) scenarios count toward the total but can't individually pass, since
 there's no per-scenario ID to check them against yet.
 
+Vitest tests under web/src (*.test.ts / *.test.tsx) also count: a test whose title, written on the same
+line as `it(` / `test(`, contains the ID in square brackets (e.g. `it("[WEB-FRONTEND-004.S2] resumes", ...)`)
+covers that ID. Limitation: the title must be on the same line as `it(`/`test(`; `it.each` titles are not expanded.
+
 Does not verify a test actually exercises the described behavior -- only that a marker
 with the matching ID exists, and that its cardinality is exactly right.
 """
@@ -33,7 +37,9 @@ REQUIREMENT_HEADING = re.compile(r"^### Requirement:\s*(\S+)\s*—", re.MULTILIN
 SECTION_HEADING = re.compile(r"^## (.+)$", re.MULTILINE)
 # An ID'd scenario looks like "#### Scenario: OCR-POSTPROC-005.S1 — <title>". A legacy
 # (not yet migrated) scenario has no ID token before the em-dash: "#### Scenario: <title>".
-SCENARIO_HEADING = re.compile(r"^#### Scenario:\s*(?:(\S+\.S\d+)\s*—\s*)?(.+)$", re.MULTILINE)
+SCENARIO_HEADING = re.compile(
+    r"^#### Scenario:\s*(?:(\S+\.S\d+)\s*—\s*)?(.+)$", re.MULTILINE
+)
 MARKER_LINE = re.compile(r"""@pytest\.mark\.requirement\(\s*["']([^"']+)["']\s*\)""")
 CLASS_LINE = re.compile(r"^class\s+(\w+)")
 DEF_LINE = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+)")
@@ -41,10 +47,15 @@ DEF_LINE = re.compile(r"^(\s*)(?:async\s+)?def\s+(test_\w+)")
 APPROVED_SPECS_DIR = pathlib.Path("openspec/specs")
 CHANGES_DIR = pathlib.Path("openspec/changes")
 TESTS_DIR = pathlib.Path("tests")
+TS_TESTS_DIR = pathlib.Path("web/src")
+TS_TITLE = re.compile(r"""^\s*(?:it|test)(?:\.\w+)?\(\s*(["'`])(.*?)\1""")
+TS_ID = re.compile(r"\[([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.S\d+)?)\]")
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
         "--change",
         default=None,
@@ -56,7 +67,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def find_spec_ids(specs_dir: pathlib.Path) -> tuple[dict[str, str], dict[str, str], set[str], int]:
+def find_spec_ids(
+    specs_dir: pathlib.Path,
+) -> tuple[dict[str, str], dict[str, str], set[str], int]:
     """Map requirement ID -> spec file, scenario ID -> spec file, which requirement IDs
     are "legacy" (have scenario headings but none of them carry an ID, or have no scenario
     headings at all) and so must be checked at the coarser requirement level, and the total
@@ -70,8 +83,12 @@ def find_spec_ids(specs_dir: pathlib.Path) -> tuple[dict[str, str], dict[str, st
 
     for spec_path in sorted(specs_dir.rglob("spec.md")):
         text = spec_path.read_text()
-        section_positions = [(m.start(), m.group(1).strip()) for m in SECTION_HEADING.finditer(text)]
-        req_positions = [(m.start(), m.group(1)) for m in REQUIREMENT_HEADING.finditer(text)]
+        section_positions = [
+            (m.start(), m.group(1).strip()) for m in SECTION_HEADING.finditer(text)
+        ]
+        req_positions = [
+            (m.start(), m.group(1)) for m in REQUIREMENT_HEADING.finditer(text)
+        ]
 
         def section_at(position: int) -> str | None:
             """The nearest '## <name>' section heading at or before position, or None if
@@ -94,12 +111,16 @@ def find_spec_ids(specs_dir: pathlib.Path) -> tuple[dict[str, str], dict[str, st
             requirements[match[1]] = str(spec_path)
 
         scenario_matches = [
-            m for m in SCENARIO_HEADING.finditer(text) if section_at(m.start()) != "REMOVED Requirements"
+            m
+            for m in SCENARIO_HEADING.finditer(text)
+            if section_at(m.start()) != "REMOVED Requirements"
         ]
         total_scenario_headings += len(scenario_matches)
 
         for i, (req_start, requirement_id) in enumerate(req_positions):
-            req_end = req_positions[i + 1][0] if i + 1 < len(req_positions) else len(text)
+            req_end = (
+                req_positions[i + 1][0] if i + 1 < len(req_positions) else len(text)
+            )
             has_ided_scenario = False
             for scenario_match in scenario_matches:
                 if not (req_start <= scenario_match.start() < req_end):
@@ -152,7 +173,9 @@ def find_tested_ids(test_path: pathlib.Path) -> dict[str, list[str]]:
             if def_match:
                 indent, test_name = def_match.groups()
                 node_id = (
-                    f"{test_path}::{test_name}" if len(indent) == 0 else f"{test_path}::{current_class}::{test_name}"
+                    f"{test_path}::{test_name}"
+                    if len(indent) == 0
+                    else f"{test_path}::{current_class}::{test_name}"
                 )
                 by_id.setdefault(marker_id, []).append(node_id)
                 break
@@ -163,11 +186,28 @@ def find_tested_ids(test_path: pathlib.Path) -> dict[str, list[str]]:
     return by_id
 
 
+def find_tested_ids_ts(test_path: pathlib.Path) -> dict[str, list[str]]:
+    """Map ID -> ["<file>::<title>"] for Vitest tests whose same-line title carries a [ID] tag."""
+    by_id: dict[str, list[str]] = {}
+    for line in test_path.read_text().splitlines():
+        title_match = TS_TITLE.match(line)
+        if not title_match:
+            continue
+        title = title_match.group(2)
+        for tag in TS_ID.findall(title):
+            by_id.setdefault(tag, []).append(f"{test_path}::{title}")
+    return by_id
+
+
 def find_all_tested_ids() -> dict[str, list[str]]:
     all_tested: dict[str, list[str]] = {}
     for test_path in sorted(TESTS_DIR.rglob("*.py")):
         for marker_id, node_ids in find_tested_ids(test_path).items():
             all_tested.setdefault(marker_id, []).extend(node_ids)
+    for pattern in ("*.test.ts", "*.test.tsx"):
+        for test_path in sorted(TS_TESTS_DIR.rglob(pattern)):
+            for tag, node_ids in find_tested_ids_ts(test_path).items():
+                all_tested.setdefault(tag, []).extend(node_ids)
     return all_tested
 
 
@@ -185,7 +225,9 @@ def main() -> int:
         print(f"No {specs_dir} directory found -- nothing to check.")
         return 0
 
-    requirements, scenarios, legacy_requirements, total_scenario_headings = find_spec_ids(specs_dir)
+    requirements, scenarios, legacy_requirements, total_scenario_headings = (
+        find_spec_ids(specs_dir)
+    )
     if not requirements:
         print(f"No requirement IDs found under {specs_dir} -- nothing to check.")
         return 0
@@ -198,7 +240,9 @@ def main() -> int:
     duplicated: list[tuple[str, list[str]]] = []
 
     if scenarios:
-        print("======================== OpenSpec scenario coverage (static) ========================")
+        print(
+            "======================== OpenSpec scenario coverage (static) ========================"
+        )
         for scenario_id in sorted(scenarios):
             node_ids = sorted(tested.get(scenario_id, []))
             if len(node_ids) == 1:
@@ -208,17 +252,23 @@ def main() -> int:
                 print(f"{scenario_id}: 0 test(s) [FAIL] ({scenarios[scenario_id]})")
                 missing.append(scenario_id)
             else:
-                print(f"{scenario_id}: {len(node_ids)} test(s) [FAIL: expected exactly 1] ({scenarios[scenario_id]})")
+                print(
+                    f"{scenario_id}: {len(node_ids)} test(s) [FAIL: expected exactly 1] ({scenarios[scenario_id]})"
+                )
                 for i, node_id in enumerate(node_ids):
                     connector = "└── " if i == len(node_ids) - 1 else "├── "
                     print(f"{connector}{node_id}")
                 duplicated.append((scenario_id, node_ids))
         print()
 
-    print("======================== OpenSpec requirement coverage (legacy, static) ========================")
+    print(
+        "======================== OpenSpec requirement coverage (legacy, static) ========================"
+    )
     legacy_missing: list[str] = []
     if not legacy_requirements:
-        print("(no legacy requirements -- every requirement's scenarios are fully ID-tracked above)")
+        print(
+            "(no legacy requirements -- every requirement's scenarios are fully ID-tracked above)"
+        )
     for requirement_id in sorted(legacy_requirements):
         node_ids = sorted(tested.get(requirement_id, []))
         if node_ids:
@@ -227,7 +277,9 @@ def main() -> int:
                 connector = "└── " if i == len(node_ids) - 1 else "├── "
                 print(f"{connector}{node_id}")
         else:
-            print(f"{requirement_id}: 0 test(s) [FAIL] ({requirements[requirement_id]})")
+            print(
+                f"{requirement_id}: 0 test(s) [FAIL] ({requirements[requirement_id]})"
+            )
             legacy_missing.append(requirement_id)
 
     # Denominator is always the TOTAL scenario heading count (ID'd + not-yet-ID'd), so the
@@ -237,19 +289,25 @@ def main() -> int:
     total_legacy = len(legacy_requirements)
     ok_legacy = total_legacy - len(legacy_missing)
 
-    print("\n=========================================== Summary ===========================================")
+    print(
+        "\n=========================================== Summary ==========================================="
+    )
     print(
         f"Scenarios: {ok_scenarios}/{total_scenario_headings} have exactly one test "
         f"({len(missing)} missing, {len(duplicated)} with more than one, {not_ided} not yet scenario-ID-tracked)"
     )
-    print(f"Legacy requirements: {ok_legacy}/{total_legacy} have at least one test ({len(legacy_missing)} missing)")
+    print(
+        f"Legacy requirements: {ok_legacy}/{total_legacy} have at least one test ({len(legacy_missing)} missing)"
+    )
 
     if missing:
         print(f"\n{len(missing)} scenario(s) with no covering test:")
         for scenario_id in missing:
             print(f"  - {scenario_id} ({scenarios[scenario_id]})")
     if duplicated:
-        print(f"\n{len(duplicated)} scenario(s) covered by more than one test (expected exactly 1):")
+        print(
+            f"\n{len(duplicated)} scenario(s) covered by more than one test (expected exactly 1):"
+        )
         for scenario_id, node_ids in duplicated:
             print(f"  - {scenario_id}: {', '.join(node_ids)}")
     if legacy_missing:

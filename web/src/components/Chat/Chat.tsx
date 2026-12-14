@@ -1,0 +1,72 @@
+import { type ReactNode, useEffect } from "react";
+import type { RunView, StepView } from "../../api/types";
+import { t } from "../../i18n/t";
+import { Composer } from "./Composer";
+import { RunCard } from "./RunCard";
+import type { RunFeed, TranscriptItem, UseRunFeed } from "./types";
+import { UserMessage } from "./UserMessage";
+import "./Chat.css";
+
+export interface ComposerProps {
+  onSend: (text: string) => Promise<boolean>;
+  onStop: () => void;
+  sending: boolean;
+  running: boolean;
+  alert: string | null;
+  /** Context chip (selected part); the app owns the selection. */
+  chip?: { label: string; onRemove: () => void } | null;
+}
+
+export interface ChatProps {
+  transcript: TranscriptItem[];
+  useRunFeed: UseRunFeed;
+  /** Called whenever a run's live view changes (the project state uses it for revisions and the active-run lock). */
+  onReportRun: (run: RunView) => void;
+  onOpenStep: (run: RunView, step: StepView, trigger: HTMLElement) => void;
+  composer: ComposerProps;
+  /** Per-run extras under a card (group D: reconnecting banner, connection lost, budget callouts). */
+  renderRunStatus?: (feed: RunFeed) => ReactNode;
+  /** Chat-level callouts (group D: no key) rendered after the transcript, before the composer. */
+  children?: ReactNode;
+}
+
+type RunItem = Extract<TranscriptItem, { kind: "run" }>;
+
+function RunEntry({ item, useRunFeed, onReportRun, onOpenStep, renderRunStatus }: { item: RunItem } & Pick<ChatProps, "useRunFeed" | "onReportRun" | "onOpenStep" | "renderRunStatus">) {
+  const feed = useRunFeed({ runId: item.runId, initialEvents: item.initialEvents, follow: item.follow });
+  useEffect(() => onReportRun(feed.run), [feed.run, onReportRun]);
+  return (
+    <>
+      <RunCard run={feed.run} number={item.number} onOpenStep={(step, trigger) => onOpenStep(feed.run, step, trigger)} />
+      {renderRunStatus?.(feed)}
+    </>
+  );
+}
+
+export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer, renderRunStatus, children }: ChatProps) {
+  return (
+    <section className="chat" aria-label={t("chat.title")}>
+      <div className="chat__header">
+        <h2 className="chat__title">{t("chat.title")}</h2>
+        <span className="chat__mode">{t("chat.mode")}</span>
+      </div>
+      <div className="chat__transcript">
+        <ol className="chat__items" aria-label={t("chat.transcript")}>
+          {transcript.map((item) =>
+            item.kind === "user" ? (
+              <li key={item.message.id}>
+                <UserMessage text={item.message.text} />
+              </li>
+            ) : (
+              <li key={item.runId}>
+                <RunEntry item={item} useRunFeed={useRunFeed} onReportRun={onReportRun} onOpenStep={onOpenStep} renderRunStatus={renderRunStatus} />
+              </li>
+            ),
+          )}
+        </ol>
+        {children}
+      </div>
+      <Composer {...composer} />
+    </section>
+  );
+}

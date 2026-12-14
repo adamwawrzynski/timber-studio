@@ -4,14 +4,25 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.0",
+    "pydantic>=2.14.4",
+    "uvicorn>=0.56.0",
+]
+
+[project.optional-dependencies]
+anthropic = [
+    "anthropic>=2.20.0",
+]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.9.0",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
@@ -23,4 +34,5 @@ markers = [
     "benchmark_cloud_run",
     "experiment",
     "spec_requirement",
+    "requirement(id): links a test to an OpenSpec requirement or scenario id",
 ]

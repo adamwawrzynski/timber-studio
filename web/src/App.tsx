@@ -1,0 +1,89 @@
+import { useState } from "react";
+import type { RunView, StepView } from "./api/types";
+import { BudgetCallout } from "./components/Chat/states/BudgetCallout";
+import { ConnectionLostCallout } from "./components/Chat/states/ConnectionLostCallout";
+import { NoKeyCallout } from "./components/Chat/states/NoKeyCallout";
+import { ReconnectingBanner } from "./components/Chat/states/ReconnectingBanner";
+import { composerDisabled } from "./components/Chat/states/config";
+import { Chat } from "./components/Chat/Chat";
+import type { RunFeed, UseRunFeed } from "./components/Chat/types";
+import { StepDrawer } from "./components/StepDrawer";
+import { TopBar } from "./components/TopBar";
+import { t } from "./i18n/t";
+import { foldEvents } from "./state/runReducer";
+import { type ProjectApi, useProject } from "./state/useProject";
+import { useRunStream } from "./state/useRunStream";
+import { Viewport } from "./viewport/Viewport";
+import { pruneSelection } from "./viewport/pruneSelection";
+import "./App.css";
+
+/** Live feed of one run: folds the stored events, then follows the SSE stream when the run is still running. */
+const useStreamFeed: UseRunFeed = ({ runId, initialEvents, follow }) => {
+  const [initial] = useState(() => foldEvents(runId, initialEvents));
+  const stream = useRunStream(follow ? runId : null, initial);
+  return { run: stream.run ?? initial, streamStatus: stream.streamStatus, retry: stream.retryNow, stayOffline: stream.stayOffline };
+};
+
+interface AppProps {
+  api?: ProjectApi;
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  useRunFeed?: UseRunFeed;
+}
+
+export default function App({ api, storage, useRunFeed = useStreamFeed }: AppProps) {
+  const p = useProject(api, storage);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
+  const [dismissedBudget, setDismissedBudget] = useState<ReadonlySet<string>>(new Set());
+
+  const parts = p.currentRevision?.parts ?? [];
+  const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
+  const selectedPart = parts.find((x) => x.id === selected);
+
+  const renderRunStatus = (feed: RunFeed) => (
+    <>
+      <ReconnectingBanner streamStatus={feed.streamStatus} />
+      <ConnectionLostCallout streamStatus={feed.streamStatus} onRetry={feed.retry ?? (() => {})} onStayOffline={feed.stayOffline ?? (() => {})} />
+      {feed.run.status === "budget_exceeded" && !dismissedBudget.has(feed.run.runId) && (
+        <BudgetCallout
+          iterations={feed.run.usage?.iterations ?? 0}
+          revisionNumber={feed.run.revisions.at(-1)?.number ?? null}
+          onStopHere={() => setDismissedBudget((s) => new Set(s).add(feed.run.runId))}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <div className="workspace">
+      <TopBar projectName={p.project?.name ?? null} revisionNumber={p.currentRevision?.number ?? null} />
+      <Chat
+        transcript={p.transcript}
+        useRunFeed={useRunFeed}
+        onReportRun={p.reportRun}
+        onOpenStep={(run, step, trigger) => setOpen({ run, step, trigger })}
+        renderRunStatus={renderRunStatus}
+        composer={{
+          onSend: (text) => p.send(text, selected ?? undefined),
+          onStop: p.cancel,
+          sending: p.sending || composerDisabled(p.config),
+          running: p.running,
+          alert: p.alert,
+          chip: selectedPart ? { label: `@${selectedPart.id} ${selectedPart.name}`, onRemove: () => setSelectedId(null) } : null,
+        }}
+      >
+        <NoKeyCallout config={p.config} />
+      </Chat>
+      <main>
+        <Viewport
+          parts={parts}
+          selectedId={selected}
+          onSelect={setSelectedId}
+          onClear={() => setSelectedId(null)}
+          revisionError={p.alert === t("error.revision")}
+        />
+        {open && <StepDrawer step={open.step} events={open.run.events} trigger={open.trigger} onClose={() => setOpen(null)} />}
+      </main>
+    </div>
+  );
+}

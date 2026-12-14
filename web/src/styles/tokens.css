@@ -1,0 +1,83 @@
+/* Source of truth: design-system/MASTER.md. Only place (with viewport/sceneTheme.ts) allowed to hold colour literals. */
+:root {
+  /* Neutrals */
+  --canvas: #F6F2EA;
+  --surface: #FFFFFF;
+  --surface-sunken: #ECE7DC;
+  --ink: #1F1B16;
+  --ink-muted: #5C5347;
+  --placeholder: #7A7064;
+  --line: #E4DDD0;
+  --line-control: #8A8072;
+
+  /* Brand / action */
+  --primary: #1F5C3F;
+  --primary-hover: #17492F;
+  --primary-tint: #E3F3EA;
+  --oak: #B98A4E;
+
+  /* Verification statuses (text + tint) */
+  --status-pass-text: #1B6B41;
+  --status-pass-tint: #E3F3EA;
+  --status-fail-text: #A8231B;
+  --status-fail-tint: #FBE5E3;
+  --status-warning-text: #7A4E00;
+  --status-warning-tint: #FFF1D6;
+  --status-not-evaluated-text: #5C5347;
+  --status-not-evaluated-tint: #ECE7DC;
+  --status-inconclusive-text: #53479A;
+  --status-inconclusive-tint: #ECE9F7;
+  --status-stale-text: #35617F;
+  --status-stale-tint: #E4EEF5;
+
+  /* 3D viewport */
+  --vp-bg: linear-gradient(#EFEBE3, #E4DED1);
+  --vp-grid: #D9D2C3;
+  --sel: #1F5C3F;
+
+  /* Typography */
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-meta: 12px;
+  --text-dense: 13px;
+  --text-body: 14px;
+  --text-chat: 16px;
+  --text-title: 20px;
+  --text-hero: 28px;
+  --leading-body: 1.5;
+  --leading-heading: 1.3;
+
+  /* Spacing (4 px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Depth */
+  --shadow-card: 0 1px 2px rgb(31 27 22 / 6%);
+  --shadow-floating: 0 8px 24px rgb(31 27 22 / 14%);
+
+  /* z-index scale */
+  --z-content: 0;
+  --z-sticky: 10;
+  --z-viewport-tools: 20;
+  --z-popover: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* Layout */
+  --topbar-height: 56px;
+  --chat-width: 440px;
+
+  /* Motion */
+  --motion-fast: 150ms;
+  --motion-base: 250ms;
+}

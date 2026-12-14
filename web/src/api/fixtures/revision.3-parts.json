@@ -1,0 +1,12 @@
+{
+  "id": "rev-3",
+  "number": 3,
+  "run_id": "run-1",
+  "summary": "Added top shelf",
+  "created_at": "2026-12-14T10:00:02Z",
+  "parts": [
+    { "id": "P-001", "name": "Left leg", "kind": "box", "size_mm": [40, 1000, 40], "position_mm": [-200, 500, 0], "rotation_deg": [0, 0, 0], "material": "oak", "color": "#C9A26B" },
+    { "id": "P-002", "name": "Right leg", "kind": "box", "size_mm": [40, 1000, 40], "position_mm": [200, 500, 0], "rotation_deg": [0, 0, 0], "material": "oak", "color": "#C9A26B" },
+    { "id": "P-003", "name": "Shelf", "kind": "box", "size_mm": [440, 20, 200], "position_mm": [0, 400, 0], "rotation_deg": [0, 0, 0], "material": "oak", "color": "#B98A4E" }
+  ]
+}

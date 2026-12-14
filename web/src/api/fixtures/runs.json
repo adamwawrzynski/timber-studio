@@ -1,0 +1,4 @@
+[
+  { "run_id": "run-1", "status": "completed", "created_at": "2026-12-14T10:00:00Z" },
+  { "run_id": "run-2", "status": "failed", "created_at": "2026-12-14T10:05:00Z" }
+]
