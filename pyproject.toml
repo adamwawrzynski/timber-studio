@@ -5,3 +5,22 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+
+[dependency-groups]
+dev = [
+    "pyrefly>=1.5.3",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
+]
+
+[tool.pytest.ini_options]
+markers = [
+    "e2e",
+    "e2e_gcp",
+    "integration",
+    "slow",
+    "benchmark_cloud_run",
+    "experiment",
+    "spec_requirement",
+]

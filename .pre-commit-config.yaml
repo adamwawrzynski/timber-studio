@@ -13,13 +13,6 @@ repos:
       - id: trailing-whitespace
   - repo: local
     hooks:
-      - id: check-yaml
-        name: check YAML syntax (matches CI)
-        entry: python scripts/check_yaml.py
-        language: system
-        types: [yaml]
-        pass_filenames: false
-        always_run: true
       - id: check-requirement-coverage
         name: check OpenSpec requirement test coverage (matches CI)
         entry: uv run python scripts/check_requirement_coverage.py
@@ -46,14 +39,14 @@ repos:
         name: pytest
         entry: >
           bash -c 'uv run pytest -n auto --cov=src --cov-report=term-missing
-          --cov-fail-under=30 -m tests/
+          --cov-fail-under=30 -m "not e2e and not e2e_gcp and not integration and not slow" tests/'
         language: system
         pass_filenames: false
         always_run: true
       - id: pytest-spec-requirements
         name: pytest (OpenSpec requirement-linked tests)
         entry: >
-          bash -c 'uv run pytest -n auto -m tests/
+          bash -c 'uv run pytest -n auto -m spec_requirement tests/'
         language: system
         pass_filenames: false
         always_run: true

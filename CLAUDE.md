@@ -8,6 +8,10 @@ Pre-implementation scaffold ("Timber Studio", an agentic AI platform for designi
 
 The real specification is in `docs/final-plan.md` (written in Polish, ~50 KB). `docs/plan.md` is an earlier brainstorm. Both are gitignored, so they exist only locally. Read `final-plan.md` before designing anything. It treats its own architecture as preferences, not fixed decisions, and asks for the simplest vertical slice first (§24-25, §28).
 
+## UI reference
+
+Before building any UI, read `docs/design/v2-ui-reference.md` (current layout: chat + live 3D model, details hidden on demand) and `design-system/MASTER.md` (tokens). Screen mockups: `docs/design/mockups-v2/` and the canvas linked in the reference. `docs/design/ux-spec.md` §4-5 are superseded by v2.
+
 ## Commands
 
 Python 3.11 (`.python-version`), managed with `uv`.
