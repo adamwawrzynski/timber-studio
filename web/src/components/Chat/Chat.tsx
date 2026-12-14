@@ -5,6 +5,7 @@ import { Composer } from "./Composer";
 import { RunCard } from "./RunCard";
 import type { RunFeed, TranscriptItem, UseRunFeed } from "./types";
 import { UserMessage } from "./UserMessage";
+import { Welcome } from "./Welcome";
 import "./Chat.css";
 
 export interface ComposerProps {
@@ -17,6 +18,8 @@ export interface ComposerProps {
   chip?: { label: string; onRemove: () => void } | null;
   /** Replaces the input text and focuses it; each new object applies once (the app sets it for "Ask about this"). */
   draft?: { text: string } | null;
+  /** Overrides the default placeholder (the app sets it while the chat is empty). */
+  placeholder?: string;
 }
 
 export interface ChatProps {
@@ -26,6 +29,8 @@ export interface ChatProps {
   onReportRun: (run: RunView) => void;
   onOpenStep: (run: RunView, step: StepView, trigger: HTMLElement) => void;
   composer: ComposerProps;
+  /** Shown while the transcript is empty; the app passes it once the project is loaded. */
+  onPickExample?: (text: string) => void;
   /** Per-run extras under a card (group D: reconnecting banner, connection lost, budget callouts). */
   renderRunStatus?: (feed: RunFeed) => ReactNode;
   /** Chat-level callouts (group D: no key) rendered after the transcript, before the composer. */
@@ -45,7 +50,7 @@ function RunEntry({ item, useRunFeed, onReportRun, onOpenStep, renderRunStatus }
   );
 }
 
-export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer, renderRunStatus, children }: ChatProps) {
+export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer, onPickExample, renderRunStatus, children }: ChatProps) {
   return (
     <section className="chat" aria-label={t("chat.title")}>
       <div className="chat__header">
@@ -66,6 +71,7 @@ export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer
             ),
           )}
         </ol>
+        {onPickExample && transcript.length === 0 && <Welcome onPick={onPickExample} />}
         {children}
       </div>
       <Composer {...composer} />

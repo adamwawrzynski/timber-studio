@@ -7,7 +7,7 @@ from pydantic import BaseModel, StringConstraints
 
 from src.api.manager import RunManager
 from src.domain.models import Message, Project, Revision, RevisionSummary
-from src.store.sqlite import RunRow, Store
+from src.store.sqlite import ProjectSummary, RunRow, Store
 
 router = APIRouter()
 
@@ -41,6 +41,11 @@ async def config(request: Request) -> dict[str, Any]:
         "provider": s.provider,
         "has_key": s.provider == "scripted" or bool(s.api_key),
     }
+
+
+@router.get("/projects")
+async def list_projects(request: Request) -> list[ProjectSummary]:
+    return _store(request).list_projects()
 
 
 @router.post("/projects", status_code=201)

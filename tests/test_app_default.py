@@ -13,11 +13,11 @@ async def _events(client, run_id: str) -> list[dict]:
 
 @pytest.mark.requirement("AGENT-LOOP-011.S1")
 @pytest.mark.anyio
-async def test_scripted_default_app_runs_end_to_end(
+async def test_explicit_scripted_app_runs_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TIMBER_DB", str(tmp_path / "t.db"))
-    monkeypatch.delenv("TIMBER_PROVIDER", raising=False)
+    monkeypatch.setenv("TIMBER_PROVIDER", "scripted")
     async with client_for(create_default_app()) as client:
         project_id = await new_project(client)
         events = await _events(

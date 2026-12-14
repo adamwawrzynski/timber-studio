@@ -32,6 +32,13 @@ export interface Project {
   created_at: string;
 }
 
+/** One row of `GET /api/projects` (newest activity first). */
+export interface ProjectSummary extends Project {
+  updated_at: string;
+  message_count: number;
+  revision_count: number;
+}
+
 export interface ProjectDetail {
   project: Project;
   current_revision: Revision | null;

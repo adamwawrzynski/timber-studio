@@ -3,7 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { t } from "../../i18n/t";
 import type { ComposerProps } from "./Chat";
 
-export function Composer({ onSend, onStop, sending, running, alert, chip, draft }: ComposerProps) {
+export function Composer({ onSend, onStop, sending, running, alert, chip, draft, placeholder }: ComposerProps) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const [seenDraft, setSeenDraft] = useState(draft);
@@ -58,7 +58,7 @@ export function Composer({ onSend, onStop, sending, running, alert, chip, draft 
         ref={input}
         className="composer__input"
         aria-label={t("composer.label")}
-        placeholder={t("composer.placeholder")}
+        placeholder={placeholder ?? t("composer.placeholder")}
         value={text}
         readOnly={busy}
         rows={2}

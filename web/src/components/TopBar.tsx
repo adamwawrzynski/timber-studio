@@ -1,7 +1,8 @@
 import { TreePine } from "lucide-react";
-import type { VerificationAnswer } from "../api/types";
+import type { ProjectSummary, VerificationAnswer } from "../api/types";
 import { t } from "../i18n/t";
 import { VerdictPill } from "../verification/VerdictPill";
+import { ProjectMenu } from "./ProjectMenu";
 import "./TopBar.css";
 
 const TABS = [
@@ -18,21 +19,31 @@ function VerificationChip({ answer }: { answer: VerificationAnswer }) {
   return answer.stale ? <VerdictPill verdict="stale" revision={report.revision_number} /> : <VerdictPill verdict={report.verdict} />;
 }
 
+export interface ProjectActions {
+  id: string;
+  list: () => Promise<ProjectSummary[]>;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}
+
 export function TopBar({
   projectName,
   revisionNumber,
   verification,
+  projects,
 }: {
   projectName: string | null;
   revisionNumber: number | null;
   verification?: VerificationAnswer | null;
+  projects?: ProjectActions;
 }) {
   return (
     <header className="topbar">
       <div className="topbar__brand">
         <TreePine aria-hidden="true" size={20} strokeWidth={1.75} />
         <span className="topbar__logo">{t("app.title")}</span>
-        {projectName && <span className="topbar__project">{projectName}</span>}
+        {projectName && projects && <ProjectMenu currentId={projects.id} currentName={projectName} onList={projects.list} onOpen={projects.onOpen} onNew={projects.onNew} />}
+        {projectName && !projects && <span className="topbar__project">{projectName}</span>}
       </div>
       <div role="tablist" aria-label={t("topbar.tabs")} className="topbar__tabs">
         {TABS.map((tab) => (

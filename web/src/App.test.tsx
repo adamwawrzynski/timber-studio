@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
@@ -29,7 +29,7 @@ const noReport = async (): Promise<VerificationAnswer> => ({ revision_number: 3,
 
 function setup(over: Parameters<typeof fakeApi>[0] = {}, getVerification: () => Promise<VerificationAnswer> = noReport, feed = createFakeFeed()) {
   const api = fakeApi(over);
-  render(<App api={api} verificationApi={{ getVerification }} storage={memoryStorage({ [PROJECT_KEY]: fixtures.project.id })} useRunFeed={feed.useRunFeed} />);
+  render(<App api={api} verificationApi={{ getVerification }} storage={memoryStorage({ [PROJECT_KEY]: fixtures.project.id })} projectId={fixtures.project.id} useRunFeed={feed.useRunFeed} />);
   return api;
 }
 
@@ -105,5 +105,68 @@ describe("App", () => {
     feed.push("run-new", ev("run-new", 1, { type: "run.started", payload: { user_message_id: "m2", provider: "scripted", model: "s" } }));
     feed.push("run-new", ev("run-new", 2, { type: "run.finished", payload: { status: "completed", error: null, usage: { input_tokens: 1, output_tokens: 1, iterations: 1, tool_calls: 1 } } }));
     expect(await within(chip).findByText("Pass")).toBeInTheDocument();
+  });
+
+  describe("welcome", () => {
+    const empty = { getMessages: vi.fn(async () => []), listRuns: vi.fn(async () => []) };
+    const region = () => screen.findByRole("region", { name: "Getting started" });
+    const desk = () => screen.findByRole("button", { name: "Design a small desk, 120 × 60 cm." });
+
+    it("[WEB-FRONTEND-040.S1] an empty chat shows the welcome with the capability line and three examples", async () => {
+      setup(empty);
+      const welcome = within(await region());
+      expect(welcome.getByText("Describe what you want to build.")).toBeInTheDocument();
+      expect(welcome.getByText(/Photos and links aren't supported yet\./)).toBeInTheDocument();
+      expect(welcome.getAllByRole("button")).toHaveLength(3);
+    });
+
+    it("[WEB-FRONTEND-040.S2] the welcome is gone once the chat has a message", async () => {
+      setup();
+      await screen.findAllByRole("article");
+      expect(screen.queryByRole("region", { name: "Getting started" })).toBeNull();
+      cleanup();
+      setup(empty);
+      await region();
+      await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "a desk{Enter}");
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Getting started" })).toBeNull());
+    });
+
+    it("[WEB-FRONTEND-041.S1] an example fills the composer and focuses it without sending", async () => {
+      const api = setup(empty);
+      await userEvent.click(await desk());
+      const box = screen.getByRole("textbox", { name: "Message" });
+      expect(box).toHaveValue("Design a small desk, 120 × 60 cm.");
+      expect(box).toHaveFocus();
+      expect(api.startRun).not.toHaveBeenCalled();
+    });
+
+    it("[WEB-FRONTEND-041.S2] the welcome and the no-key callout show together and examples still fill the composer", async () => {
+      setup({ ...empty, getConfig: vi.fn(async () => fixtures.config.anthropicNoKey) });
+      await region();
+      expect(await screen.findByText("Live design needs a model key.")).toBeInTheDocument();
+      await userEvent.click(await desk());
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Design a small desk, 120 × 60 cm.");
+    });
+
+    it("[WEB-FRONTEND-042.S1] the placeholder asks for the furniture while empty and for a change afterwards", async () => {
+      setup(empty);
+      await region();
+      const box = screen.getByRole("textbox", { name: "Message" });
+      expect(box).toHaveAttribute("placeholder", "Describe the furniture you want to build…");
+      await userEvent.type(box, "a desk{Enter}");
+      await waitFor(() => expect(box).toHaveAttribute("placeholder", "Describe a change…"));
+    });
+
+    it("[WEB-FRONTEND-043.S1] the examples are keyboard-reachable buttons in a list, at least 44 px high", async () => {
+      setup(empty);
+      const welcome = within(await region());
+      const items = welcome.getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      items.forEach((li) => expect(within(li).getByRole("button")).toBeInTheDocument());
+      const first = welcome.getAllByRole("button")[0]!;
+      for (let i = 0; i < 20 && document.activeElement !== first; i++) await userEvent.tab();
+      expect(first).toHaveFocus();
+      expect(readFileSync("src/components/Chat/Chat.css", "utf8")).toMatch(/\.welcome__chip\s*{[^}]*min-height:\s*44px/);
+    });
   });
 });

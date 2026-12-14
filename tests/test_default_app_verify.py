@@ -16,7 +16,7 @@ from tests.api_helpers import client_for, new_project, parse_sse, post_run
 
 def _env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verify: str = "on") -> None:
     monkeypatch.setenv("TIMBER_DB", str(tmp_path / "t.db"))
-    monkeypatch.delenv("TIMBER_PROVIDER", raising=False)
+    monkeypatch.setenv("TIMBER_PROVIDER", "scripted")
     monkeypatch.setenv("TIMBER_VERIFY", verify)
     monkeypatch.setenv("TIMBER_WARMUP", "off")
 

@@ -40,6 +40,15 @@ class RunRow(BaseModel):
     created_at: datetime
 
 
+class ProjectSummary(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+    updated_at: datetime
+    message_count: int
+    revision_count: int
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -74,6 +83,24 @@ class Store:
             "SELECT id, name, created_at FROM projects WHERE id = ?", (project_id,)
         ).fetchone()
         return Project(**row) if row else None
+
+    def list_projects(self) -> list[ProjectSummary]:
+        # updated_at: all timestamps are UTC isoformat strings, so MAX over the text is chronological.
+        # shortcut: no pagination, upgrade when a user has hundreds of projects.
+        rows = self._db.execute(
+            """
+            SELECT p.id, p.name, p.created_at,
+              (SELECT COUNT(*) FROM messages WHERE project_id = p.id) AS message_count,
+              (SELECT COUNT(*) FROM revisions WHERE project_id = p.id) AS revision_count,
+              MAX(p.created_at,
+                  COALESCE((SELECT MAX(created_at) FROM messages WHERE project_id = p.id), p.created_at),
+                  COALESCE((SELECT MAX(created_at) FROM revisions WHERE project_id = p.id), p.created_at),
+                  COALESCE((SELECT MAX(created_at) FROM runs WHERE project_id = p.id), p.created_at)
+              ) AS updated_at
+            FROM projects p ORDER BY updated_at DESC, p.rowid DESC
+            """
+        ).fetchall()
+        return [ProjectSummary(**r) for r in rows]
 
     def add_message(
         self,

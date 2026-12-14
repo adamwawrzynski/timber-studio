@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { fixtures } from "../api/fixtures";
@@ -24,21 +24,15 @@ describe("project bootstrap", () => {
     expect(storage.getItem("timber.projectId")).toBe(fixtures.project.id);
   });
 
-  it("[WEB-FRONTEND-002.S2] returning visit restores messages, run cards and the current revision", async () => {
-    const api = fakeApi();
+  it("[WEB-FRONTEND-002.S2] a stored project with no messages is reused", async () => {
+    const api = fakeApi({ listRuns: vi.fn(async () => []), getMessages: vi.fn(async () => []) });
     const storage = memoryStorage({ "timber.projectId": fixtures.project.id });
     render(<Harness api={api} storage={storage} useRunFeed={createFakeFeed().useRunFeed} />);
-    const chat = await screen.findByRole("region", { name: "Design chat" });
-    await within(chat).findByText("Run #2");
+    expect(await screen.findByText(fixtures.project.name)).toBeInTheDocument();
     expect(api.createProject).not.toHaveBeenCalled();
-    expect(api.getRun).toHaveBeenCalledWith("run-1");
-    expect(api.getRun).toHaveBeenCalledWith("run-2");
-    // order: user message, its card, user message, its card
-    const order = within(chat)
-      .getAllByText(/^(Add a shelf|make it thicker|Run #\d)$/)
-      .map((el) => el.textContent);
-    expect(order).toEqual(["Add a shelf", "Run #1", "make it thicker", "Run #2"]);
-    expect(screen.getByTestId("viewport-stub")).toHaveAttribute("data-parts", fixtures.revision3Parts.parts.map((p) => p.id).join(","));
+    expect(api.getProject).toHaveBeenCalledWith(fixtures.project.id);
+    expect(screen.queryByText("Run #1")).not.toBeInTheDocument();
+    expect(storage.getItem("timber.projectId")).toBe(fixtures.project.id);
   });
 
   it("[WEB-FRONTEND-002.S3] an unknown stored project is replaced by a new one", async () => {
@@ -57,6 +51,19 @@ describe("project bootstrap", () => {
     expect(storage.getItem("timber.projectId")).toBe(fixtures.project.id);
     expect(screen.queryByText("Run #1")).not.toBeInTheDocument();
     expect(ApiError).toBeDefined();
+  });
+
+  it("[WEB-FRONTEND-002.S4] a stored project with messages is not restored", async () => {
+    const fresh = { id: "proj-9", name: "Untitled design", created_at: "2026-12-15T09:00:00Z" };
+    const api = fakeApi({ createProject: vi.fn(async () => fresh) }); // default getMessages: three stored messages
+    const storage = memoryStorage({ "timber.projectId": fixtures.project.id });
+    render(<Harness api={api} storage={storage} useRunFeed={createFakeFeed().useRunFeed} />);
+    expect(await screen.findByText("Untitled design")).toBeInTheDocument();
+    expect(api.createProject).toHaveBeenCalledTimes(1);
+    expect(storage.getItem("timber.projectId")).toBe("proj-9");
+    expect(screen.queryByText("Add a shelf")).not.toBeInTheDocument();
+    expect(screen.queryByText("Run #1")).not.toBeInTheDocument();
+    expect(api.getRun).not.toHaveBeenCalled();
   });
 });
 

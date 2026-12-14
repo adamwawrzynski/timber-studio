@@ -15,7 +15,7 @@ const chatRegion = () => screen.getByRole("region", { name: "Design chat" });
 function setup(over: Parameters<typeof fakeApi>[0] = {}) {
   const feed = createFakeFeed();
   const api = fakeApi({ listRuns: vi.fn(async () => []), getMessages: vi.fn(async () => []), ...over });
-  render(<Harness api={api} storage={memoryStorage({ "timber.projectId": fixtures.project.id })} useRunFeed={feed.useRunFeed} />);
+  render(<Harness api={api} storage={memoryStorage()} openId={fixtures.project.id} useRunFeed={feed.useRunFeed} />);
   return { api, feed, user: userEvent.setup() };
 }
 

@@ -53,7 +53,8 @@ UI icon set. `phase` is a free string; this slice's loop uses `null` and the UI 
 | Method + path | Behaviour |
 |---|---|
 | `GET /health` | `{ "status": "ok" }` |
-| `GET /config` | `{ "provider": "scripted"\|"anthropic"\|"openai", "has_key": bool }` — `has_key` is true for `scripted`, and false when the provider is anthropic or openai and its key is not configured |
+| `GET /config` | `{ "provider": "scripted"\|"anthropic"\|"openai", "has_key": bool }` — `has_key` is true for `scripted` (offline demo, only selected explicitly), and false when the provider is anthropic or openai and its key is not configured |
+| `GET /projects` | `[{ id, name, created_at, updated_at, message_count, revision_count }]`, newest activity first (`updated_at` = latest message/revision/run or `created_at`); `[]` when there are none |
 | `POST /projects` `{name}` | 201 `Project` |
 | `GET /projects/{id}` | `{ project, current_revision: Revision\|null }`; 404 `{detail}` if unknown |
 | `GET /projects/{id}/messages` | `[Message]` oldest first |

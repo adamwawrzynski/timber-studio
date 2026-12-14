@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Starts the backend (uvicorn :8000) and the frontend (Vite :5173) together; Ctrl+C stops both.
-# Usage: scripts/dev.sh        (scripted provider, no API key needed)
+# Config: environment variables or a .env in the project root (real environment wins; `cp .env.example .env` to start).
+#         The backend loads .env itself (python-dotenv); this script does not source it. See README "Configuration".
+# Usage: scripts/dev.sh        (provider picked from the keys in env/.env; no key = the UI asks for one)
+#        TIMBER_PROVIDER=scripted scripts/dev.sh   (offline demo: a canned agent trace, no API key)
 #        TIMBER_PROVIDER=anthropic ANTHROPIC_API_KEY=... scripts/dev.sh
 #        TIMBER_PROVIDER=openai OPENAI_API_KEY=... [TIMBER_MODEL=gpt-4.1-mini] scripts/dev.sh
 # Optional: TIMBER_VERIFY=off skips the verification gate; TIMBER_WARMUP=off skips the background CadQuery import.

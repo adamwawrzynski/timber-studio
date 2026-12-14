@@ -16,6 +16,7 @@ export function memoryStorage(initial: Record<string, string> = {}) {
 export function fakeApi(over: Partial<ProjectApi> = {}): { [K in keyof ProjectApi]: ReturnType<typeof vi.fn> & ProjectApi[K] } {
   const base: ProjectApi = {
     getConfig: vi.fn(async () => fixtures.config.scripted),
+    listProjects: vi.fn(async () => fixtures.projectList),
     createProject: vi.fn(async () => fixtures.project),
     getProject: vi.fn(async () => ({ project: fixtures.project, current_revision: fixtures.revision3Parts })),
     getMessages: vi.fn(async () => fixtures.messages),

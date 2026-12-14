@@ -18,8 +18,9 @@ class OpenAIProvider:
         api_key: str | None = None,
         model: str = DEFAULT_MODEL,
         client: Any = None,
+        system: str | None = None,
     ) -> None:
-        self.model = model
+        self.model, self.system = model, system
         if client is None:
             key = api_key or os.environ.get("OPENAI_API_KEY")
             if not key:
@@ -39,10 +40,10 @@ class OpenAIProvider:
         tool_specs: list[ToolSpec],
         on_text: Callable[[str], None] | None = None,
     ) -> AssistantTurn:
-        request: dict[str, Any] = {
-            "model": self.model,
-            "messages": [m for msg in messages for m in _to_api_messages(msg)],
-        }
+        api_messages = [m for msg in messages for m in _to_api_messages(msg)]
+        if self.system:
+            api_messages.insert(0, {"role": "system", "content": self.system})
+        request: dict[str, Any] = {"model": self.model, "messages": api_messages}
         if tool_specs:  # the API rejects an empty tools list
             request["tools"] = [
                 {

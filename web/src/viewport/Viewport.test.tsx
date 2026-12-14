@@ -24,10 +24,10 @@ describe("Viewport", () => {
     const { rerender } = render(
       <Viewport parts={parts} selectedId={null} onSelect={noop} onClear={noop} revisionError={false} />,
     );
-    expect(screen.queryByText("Nothing designed yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your model will appear here as the agent works.")).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "3D view with 3 parts" })).toBeInTheDocument();
 
     rerender(<Viewport parts={[]} selectedId={null} onSelect={noop} onClear={noop} revisionError={false} />);
-    expect(screen.getByText("Nothing designed yet")).toBeInTheDocument();
+    expect(screen.getByText("Your model will appear here as the agent works.")).toBeInTheDocument();
   });
 });

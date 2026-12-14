@@ -3,6 +3,7 @@ import type {
   Message,
   Project,
   ProjectDetail,
+  ProjectSummary,
   Revision,
   RunDetail,
   RunSummary,
@@ -46,6 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const getConfig = () => request<Config>("GET", "/config");
+export const listProjects = () => request<ProjectSummary[]>("GET", "/projects");
 export const createProject = (name: string) => request<Project>("POST", "/projects", { name });
 export const getProject = (id: string) => request<ProjectDetail>("GET", `/projects/${id}`);
 export const getMessages = (projectId: string) => request<Message[]>("GET", `/projects/${projectId}/messages`);

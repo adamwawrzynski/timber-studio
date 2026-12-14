@@ -34,8 +34,8 @@ export function createFakeFeed() {
   };
 }
 
-export function Harness({ api, storage, useRunFeed }: { api: ProjectApi; storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; useRunFeed: UseRunFeed }) {
-  const p = useProject(api, storage);
+export function Harness({ api, storage, useRunFeed, openId }: { api: ProjectApi; storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; useRunFeed: UseRunFeed; openId?: string }) {
+  const p = useProject(api, storage, openId);
   const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
   return (
     <>

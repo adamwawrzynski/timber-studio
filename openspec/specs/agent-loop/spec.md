@@ -144,7 +144,7 @@ failure SHALL be reported in `run.finished.error` as the exception class name on
 
 ### Requirement: AGENT-LOOP-011 — Default composition
 `src/app.py` SHALL expose `create_default_app()` returning `create_app(...)` (from `add-backend-api`) configured from the
-environment: `TIMBER_PROVIDER` (`scripted` by default, or `anthropic`), `TIMBER_MODEL`, `TIMBER_DB` (default `data/timber.db`),
+environment: `TIMBER_PROVIDER` (`anthropic`, `openai` or the offline demo `scripted`, chosen as AGENT-LOOP-060 describes), `TIMBER_MODEL`, `TIMBER_DB` (default `data/timber.db`),
 `ANTHROPIC_API_KEY`, with the runner built by `make_runner` from a provider factory for the selected provider. The provider is
 constructed lazily inside the runner at run time, not at app startup; a `ProviderUnavailable` error raised then (for example a
 missing key) SHALL be caught by the runner and end the run with `run.finished(failed, error="ProviderUnavailable")`. The app SHALL
@@ -152,8 +152,8 @@ start without any API key; with provider `anthropic` and no key, `/api/config` S
 exception message SHALL appear in events or responses. The module SHALL be launchable with
 `uvicorn src.app:create_default_app --factory`.
 
-#### Scenario: AGENT-LOOP-011.S1 — Scripted default app runs end to end over HTTP
-- **WHEN** a client creates a project on `create_default_app()` (scripted provider, temporary database), posts a message to `/api/projects/{id}/runs`, and reads the finished run's events
+#### Scenario: AGENT-LOOP-011.S1 — Explicit scripted app runs end to end over HTTP
+- **WHEN** a client creates a project on `create_default_app()` with `TIMBER_PROVIDER=scripted` (temporary database), posts a message to `/api/projects/{id}/runs`, and reads the finished run's events
 - **THEN** the events start with the backend's `run.started`, contain paired `step.started`/`step.finished`, at least one `revision.created`, an `assistant.message`, and end with `run.finished` status `completed`, and `GET /api/projects/{id}` returns a `current_revision` containing the created parts
 
 #### Scenario: AGENT-LOOP-011.S2 — Anthropic provider without a key fails cleanly
@@ -318,3 +318,162 @@ that is a callable SHALL be invoked with the current message history and its ret
 #### Scenario: AGENT-LOOP-036.S2 — Other factory errors propagate
 - **WHEN** `provider_factory` raises `RuntimeError`
 - **THEN** the runner raises `RuntimeError` and emits no `run.finished`
+
+### Requirement: AGENT-LOOP-040 — OpenAI provider sends a system prompt
+`OpenAIProvider` SHALL accept an optional `system` prompt. When one is set, `complete` SHALL send it as the first chat message
+with `role: "system"` followed by the history; when none is set, the request SHALL contain no system message.
+
+#### Scenario: AGENT-LOOP-040.S1 — System prompt leads the request
+- **WHEN** an `OpenAIProvider` built with `system="Be brief"` completes a turn for a history that starts with a user message
+- **THEN** the request's `messages` start with `{"role": "system", "content": "Be brief"}` followed by the user message
+
+#### Scenario: AGENT-LOOP-040.S2 — No system message without a prompt
+- **WHEN** an `OpenAIProvider` built without `system` completes a turn
+- **THEN** no message in the request has role `system`
+
+### Requirement: AGENT-LOOP-041 — Default composition wires the system prompt
+`create_default_app()` SHALL build the Anthropic and OpenAI providers with `system` set to `SYSTEM_PROMPT`
+(`src/agent/prompts.py`), and SHALL build the scripted provider exactly as before, without any prompt.
+
+#### Scenario: AGENT-LOOP-041.S1 — Anthropic receives the prompt
+- **WHEN** the app is created with provider `anthropic` and the runner's provider factory is called
+- **THEN** the provider is constructed with `system` equal to `SYSTEM_PROMPT`
+
+#### Scenario: AGENT-LOOP-041.S2 — OpenAI receives the prompt
+- **WHEN** the app is created with provider `openai` and the runner's provider factory is called
+- **THEN** the provider is constructed with `system` equal to `SYSTEM_PROMPT`
+
+#### Scenario: AGENT-LOOP-041.S3 — Scripted provider is unchanged
+- **WHEN** the app is created with provider `scripted` and the runner's provider factory is called
+- **THEN** it returns a `ScriptedProvider` and no system prompt is involved
+
+### Requirement: AGENT-LOOP-042 — The prompt states the modelling conventions
+`SYSTEM_PROMPT` SHALL state the coordinate convention the tools use (units are millimetres, the y axis points up, the floor is
+`y = 0`, a part's position is the centre of its box) and the modelling limits (all parts are box-shaped, so other shapes are
+approximated with boxes and the user is told; a part is changed by removing it and adding it again; geometry is built with
+tools, never described in place of building it).
+
+#### Scenario: AGENT-LOOP-042.S1 — Coordinates and units
+- **WHEN** the prompt text is inspected
+- **THEN** it mentions millimetres, that the y axis points up, the floor at `y = 0` and that a position is the centre of the box
+
+#### Scenario: AGENT-LOOP-042.S2 — Box-only modelling and editing
+- **WHEN** the prompt text is inspected
+- **THEN** it says parts are box-shaped and other shapes are approximated and disclosed, that a part is edited by `remove_part` then `add_part`, and that tools are used instead of describing geometry
+
+### Requirement: AGENT-LOOP-043 — The prompt states verification and communication rules
+`SYSTEM_PROMPT` SHALL tell the assistant to keep parts from overlapping, to call `verify_design` after designing or changing
+and fix `REPAIR` findings, to call a design verified only when the last `verify_design` returned `PASS` (naming the checks
+that were not evaluated), to state reasonable assumptions instead of asking many questions, to reply in the language the user
+writes in, and to answer in a concrete, calm tone that says what was done and checked.
+
+#### Scenario: AGENT-LOOP-043.S1 — Verification discipline
+- **WHEN** the prompt text is inspected
+- **THEN** it mentions overlapping parts, `verify_design`, `REPAIR`, and that "verified" may be claimed only after `PASS` with unevaluated checks named
+
+#### Scenario: AGENT-LOOP-043.S2 — Communication rules
+- **WHEN** the prompt text is inspected
+- **THEN** it mentions stating assumptions instead of asking many questions, replying in the user's language, and a concrete calm tone without enthusiasm
+
+### Requirement: AGENT-LOOP-050 — Settings from environment and `.env`
+`create_default_app()` SHALL load a dotenv file before reading its settings, using `python-dotenv` without overriding: the file is
+the one named by the real environment variable `TIMBER_ENV_FILE`, else `.env` in the current working directory. A variable that is
+set to a non-empty value in the real environment SHALL win over the same variable in the file. A missing file SHALL NOT be an
+error. A variable set to the empty string (in the environment or the file) SHALL be treated as unset.
+
+#### Scenario: AGENT-LOOP-050.S1 — Values from `.env` are used
+- **WHEN** the working directory holds a `.env` with `TIMBER_PROVIDER=openai` and `OPENAI_API_KEY=<value>`, neither is set in the real environment, and `create_default_app()` is called
+- **THEN** `/api/config` reports provider `openai` with `has_key` true and the response does not contain the key
+
+#### Scenario: AGENT-LOOP-050.S2 — The real environment wins over `.env`
+- **WHEN** `.env` says `TIMBER_PROVIDER=openai` while the real environment sets `TIMBER_PROVIDER=anthropic`
+- **THEN** `/api/config` reports provider `anthropic`
+
+#### Scenario: AGENT-LOOP-050.S3 — A missing `.env` is fine
+- **WHEN** there is no `.env` in the working directory and no `TIMBER_ENV_FILE`
+- **THEN** `create_default_app()` returns an app that reports the provider chosen by the default selection (AGENT-LOOP-060), here `openai` with `has_key` false
+
+#### Scenario: AGENT-LOOP-050.S4 — `TIMBER_ENV_FILE` names another file; empty means unset
+- **WHEN** `TIMBER_ENV_FILE` points at a file that sets `TIMBER_PROVIDER=openai`, `TIMBER_MODEL=` (empty) and `OPENAI_API_KEY=` (empty), while the working directory's own `.env` sets `TIMBER_PROVIDER=anthropic`
+- **THEN** `/api/config` reports provider `openai` with `has_key` false, and a run started on it reports the default OpenAI model in `run.started`
+
+### Requirement: AGENT-LOOP-051 — Run budget from the environment
+`create_default_app()` SHALL build the runner's `Budget` from one variable per `Budget` field, named `TIMBER_<FIELD>` in upper case
+(`TIMBER_MAX_ITERATIONS`, `TIMBER_MAX_TOOL_CALLS`); a variable that is unset or empty SHALL leave the field at its default. A value that
+is not a positive integer SHALL fail startup with a `ValueError` that names the variable and does not contain the value.
+
+#### Scenario: AGENT-LOOP-051.S1 — Budget limits are applied
+- **WHEN** `TIMBER_MAX_ITERATIONS=3` and `TIMBER_MAX_TOOL_CALLS` is unset
+- **THEN** the runner is built with a budget of 3 iterations and the default tool-call limit
+
+#### Scenario: AGENT-LOOP-051.S2 — An invalid budget value fails startup
+- **WHEN** `TIMBER_MAX_TOOL_CALLS=abc` (or `0`) while an API key is set
+- **THEN** `create_default_app()` raises `ValueError` naming `TIMBER_MAX_TOOL_CALLS`, and the message contains neither the value nor the key
+
+### Requirement: AGENT-LOOP-052 — On/off switches
+`TIMBER_VERIFY` and `TIMBER_WARMUP` SHALL accept `on` or `off` (case-insensitive); unset or empty means `on`. Any other value SHALL
+fail startup with a `ValueError` naming the variable and not containing the value.
+
+#### Scenario: AGENT-LOOP-052.S1 — An unknown switch value fails startup
+- **WHEN** `TIMBER_VERIFY=maybe`
+- **THEN** `create_default_app()` raises `ValueError` naming `TIMBER_VERIFY` and not containing `maybe`
+
+#### Scenario: AGENT-LOOP-052.S2 — Switch values are case-insensitive
+- **WHEN** `TIMBER_VERIFY=OFF` and `TIMBER_WARMUP=Off`
+- **THEN** the runner is built without a completion gate and no warm-up thread is started
+
+### Requirement: AGENT-LOOP-053 — Default and overridden chat model
+The model SHALL be `TIMBER_MODEL` when set to a non-empty value, else the provider's default: `claude-sonnet-5-5` for `anthropic`
+and `gpt-4.1-mini` for `openai`. The chosen model SHALL be reported in `run.started`.
+
+#### Scenario: AGENT-LOOP-053.S1 — Anthropic default model
+- **WHEN** `TIMBER_PROVIDER=anthropic`, `TIMBER_MODEL` unset, a run is started
+- **THEN** `run.started` reports model `claude-sonnet-5-5`
+
+#### Scenario: AGENT-LOOP-053.S2 — OpenAI default model
+- **WHEN** `TIMBER_PROVIDER=openai`, `TIMBER_MODEL` unset, a run is started
+- **THEN** `run.started` reports model `gpt-4.1-mini`
+
+#### Scenario: AGENT-LOOP-053.S3 — `TIMBER_MODEL` overrides the default
+- **WHEN** `TIMBER_PROVIDER=openai` and `TIMBER_MODEL=gpt-4.1`
+- **THEN** `run.started` reports model `gpt-4.1`
+
+### Requirement: AGENT-LOOP-054 — Config errors never echo secrets
+No startup error produced by reading the settings SHALL contain the value of any API key or of the offending variable.
+
+#### Scenario: AGENT-LOOP-054.S1 — A bad setting next to a key does not leak the key
+- **WHEN** `OPENAI_API_KEY` holds a recognisable value and `TIMBER_MAX_ITERATIONS=-1`
+- **THEN** the `ValueError` from `create_default_app()` names `TIMBER_MAX_ITERATIONS` and does not contain the key value
+
+### Requirement: AGENT-LOOP-060 — Default provider is a real one
+When `TIMBER_PROVIDER` is unset or empty (after `.env` is loaded), `create_default_app()` SHALL choose `openai` if `OPENAI_API_KEY` is
+set, else `anthropic` if `ANTHROPIC_API_KEY` is set, else `openai`. It SHALL NOT choose `scripted` by default. An explicit non-empty
+`TIMBER_PROVIDER` SHALL always win, including `scripted`, which remains available as an offline demo provider.
+
+#### Scenario: AGENT-LOOP-060.S1 — No provider and no key
+- **WHEN** neither `TIMBER_PROVIDER` nor any API key is set
+- **THEN** `/api/config` reports provider `openai` with `has_key` false
+
+#### Scenario: AGENT-LOOP-060.S2 — Only an Anthropic key
+- **WHEN** `TIMBER_PROVIDER` is unset and only `ANTHROPIC_API_KEY` is set
+- **THEN** `/api/config` reports provider `anthropic` with `has_key` true
+
+#### Scenario: AGENT-LOOP-060.S3 — Both keys prefer OpenAI
+- **WHEN** `TIMBER_PROVIDER` is unset and both `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are set
+- **THEN** `/api/config` reports provider `openai` with `has_key` true
+
+#### Scenario: AGENT-LOOP-060.S4 — An empty provider counts as unset
+- **WHEN** `TIMBER_PROVIDER` is the empty string and only `ANTHROPIC_API_KEY` is set
+- **THEN** `/api/config` reports provider `anthropic`
+
+#### Scenario: AGENT-LOOP-060.S5 — An explicit provider wins
+- **WHEN** `TIMBER_PROVIDER=anthropic` and only `OPENAI_API_KEY` is set
+- **THEN** `/api/config` reports provider `anthropic` with `has_key` false
+
+### Requirement: AGENT-LOOP-061 — No demo output without a key
+With the default provider selection and no API key, starting a run SHALL end it with `run.finished(failed, error="ProviderUnavailable")`
+and SHALL create no revision, so no scripted trace or answer is ever produced implicitly.
+
+#### Scenario: AGENT-LOOP-061.S1 — A keyless default run fails and designs nothing
+- **WHEN** the app is created with no provider and no key, a project is created, and a run is started
+- **THEN** the run ends `failed` with error `ProviderUnavailable`, no event is a `step.started`, and the project has no current revision

@@ -31,17 +31,28 @@ const realVerification: VerificationApi = { getVerification };
 interface AppProps {
   api?: ProjectApi;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  /** Opens this project instead of starting a clean one (tests; a future router). */
+  projectId?: string;
   useRunFeed?: UseRunFeed;
   verificationApi?: VerificationApi;
 }
 
-export default function App({ api, storage, useRunFeed = useStreamFeed, verificationApi = realVerification }: AppProps) {
-  const p = useProject(api, storage);
+export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification }: AppProps) {
+  const p = useProject(api, storage, projectId);
   const verification = useVerification(verificationApi, p.project?.id ?? null, p.currentRevision?.number ?? null, p.finishedRuns);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ text: string } | null>(null);
   const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
   const [dismissedBudget, setDismissedBudget] = useState<ReadonlySet<string>>(new Set());
+  const [shownProject, setShownProject] = useState<string | null>(null);
+  if (shownProject !== (p.project?.id ?? null)) {
+    // another project is shown: nothing selected, opened or typed belongs to it
+    setShownProject(p.project?.id ?? null);
+    setSelectedId(null);
+    setDraft(null);
+    setOpen(null);
+    setDismissedBudget(new Set());
+  }
 
   const parts = p.currentRevision?.parts ?? [];
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
@@ -63,17 +74,24 @@ export default function App({ api, storage, useRunFeed = useStreamFeed, verifica
 
   return (
     <div className="workspace">
-      <TopBar projectName={p.project?.name ?? null} revisionNumber={p.currentRevision?.number ?? null} verification={verification} />
+      <TopBar
+        projectName={p.project?.name ?? null}
+        revisionNumber={p.currentRevision?.number ?? null}
+        verification={verification}
+        projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
+      />
       <Chat
         transcript={p.transcript}
         useRunFeed={useRunFeed}
         onReportRun={p.reportRun}
         onOpenStep={(run, step, trigger) => setOpen({ run, step, trigger })}
         renderRunStatus={renderRunStatus}
+        onPickExample={p.project ? (text) => setDraft({ text }) : undefined}
         composer={{
           onSend: (text) => p.send(text, selected ?? undefined),
           onStop: p.cancel,
           draft,
+          placeholder: p.transcript.length === 0 ? t("composer.placeholder.empty") : undefined,
           sending: p.sending || composerDisabled(p.config),
           running: p.running,
           alert: p.alert,

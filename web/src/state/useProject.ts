@@ -7,7 +7,7 @@ import { t } from "../i18n/t";
 
 export type ProjectApi = Pick<
   typeof client,
-  "getConfig" | "createProject" | "getProject" | "getMessages" | "listRuns" | "getRun" | "startRun" | "cancelRun" | "getRevision"
+  "getConfig" | "listProjects" | "createProject" | "getProject" | "getMessages" | "listRuns" | "getRun" | "startRun" | "cancelRun" | "getRevision"
 >;
 type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -37,27 +37,11 @@ function describe(error: unknown): string {
   return t("error.generic");
 }
 
-async function load(api: ProjectApi, storage: KeyValueStore): Promise<Data> {
-  const create = async () => {
-    const p = await api.createProject(t("project.defaultName"));
-    storage.setItem(PROJECT_KEY, p.id);
-    return p;
-  };
-  let project: Project;
-  let revision: Revision | null = null;
-  const stored = storage.getItem(PROJECT_KEY);
-  if (stored) {
-    try {
-      ({ project, current_revision: revision } = await api.getProject(stored));
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) throw error;
-      storage.removeItem(PROJECT_KEY);
-      project = await create();
-    }
-  } else {
-    project = await create();
-  }
-  const [messages, summaries, config] = await Promise.all([api.getMessages(project.id), api.listRuns(project.id), api.getConfig().catch(() => null)]);
+/** Loads one known project completely. With `onlyIfEmpty` a project that has messages answers null. */
+async function openProject(api: ProjectApi, id: string, onlyIfEmpty = false): Promise<Data | null> {
+  const [{ project, current_revision: revision }, messages] = await Promise.all([api.getProject(id), api.getMessages(id)]);
+  if (onlyIfEmpty && messages.length > 0) return null;
+  const [summaries, config] = await Promise.all([api.listRuns(id), api.getConfig().catch(() => null)]);
   const details = await Promise.all(summaries.map((s) => api.getRun(s.run_id)));
   return {
     project,
@@ -67,6 +51,28 @@ async function load(api: ProjectApi, storage: KeyValueStore): Promise<Data> {
     runs: details.map((d, i) => ({ runId: d.run_id, number: i + 1, initialEvents: d.events, follow: d.status === "running" })),
     statuses: Object.fromEntries(details.map((d) => [d.run_id, d.status])),
   };
+}
+
+/** A new project has no messages, runs or revision, so nothing but the config is read. */
+async function createFresh(api: ProjectApi): Promise<Data> {
+  const [project, config] = await Promise.all([api.createProject(t("project.defaultName")), api.getConfig().catch(() => null)]);
+  return { project, revision: null, config, messages: [], runs: [], statuses: {} };
+}
+
+/** Never shows a previous conversation: reuses the stored project only while it is still empty. */
+async function bootstrap(api: ProjectApi, storage: KeyValueStore, openId?: string): Promise<Data> {
+  if (openId) return (await openProject(api, openId)) as Data;
+  const stored = storage.getItem(PROJECT_KEY);
+  if (stored) {
+    try {
+      const reused = await openProject(api, stored, true);
+      if (reused) return reused;
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      storage.removeItem(PROJECT_KEY);
+    }
+  }
+  return createFresh(api);
 }
 
 /** Each stored user message is followed by the card of the run it started; stored assistant messages are ignored. */
@@ -87,7 +93,8 @@ function toTranscript(messages: Message[], runs: RunEntry[]): TranscriptItem[] {
   return items;
 }
 
-export function useProject(api: ProjectApi = client, storage: KeyValueStore = window.localStorage) {
+/** `openId` opens that project instead of bootstrapping (tests, and a future router). */
+export function useProject(api: ProjectApi = client, storage: KeyValueStore = window.localStorage, openId?: string) {
   const [data, setData] = useState<Data | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -95,27 +102,57 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
   const applied = useRef(false);
   const requestedRevision = useRef(0);
   const dataRef = useRef<Data | null>(null);
+  const switches = useRef(0); // counts open/new-project requests; an older answer is discarded
   // layout effect: runs before the passive effects of child run cards that call reportRun in the same commit
   useLayoutEffect(() => {
     dataRef.current = data;
   }, [data]);
 
+  const apply = useCallback(
+    (d: Data) => {
+      storage.setItem(PROJECT_KEY, d.project.id);
+      requestedRevision.current = d.revision?.number ?? 0;
+      setAlert(null);
+      setSending(false);
+      setData(d);
+    },
+    [storage],
+  );
+
   useEffect(() => {
     let live = true;
-    boot.current ??= load(api, storage); // one bootstrap even under StrictMode's double effect
+    boot.current ??= bootstrap(api, storage, openId); // one bootstrap even under StrictMode's double effect
     boot.current.then(
       (d) => {
-        if (!live || applied.current) return; // apply the bootstrap snapshot once, even if api/storage identities change
+        if (!live || applied.current || switches.current !== 0) return; // apply the bootstrap snapshot once, unless the user already switched
         applied.current = true;
-        requestedRevision.current = d.revision?.number ?? 0;
-        setData(d);
+        apply(d);
       },
       (error) => live && setAlert(describe(error)),
     );
     return () => {
       live = false;
     };
-  }, [api, storage]);
+  }, [api, storage, openId, apply]);
+
+  const change = useCallback(
+    async (load: () => Promise<Data>) => {
+      const mine = ++switches.current;
+      try {
+        const d = await load();
+        if (mine === switches.current) apply(d);
+      } catch (error) {
+        if (mine === switches.current) setAlert(describe(error));
+      }
+    },
+    [apply],
+  );
+  const open = useCallback(
+    (id: string) => (id === dataRef.current?.project.id ? Promise.resolve() : change(() => openProject(api, id) as Promise<Data>)),
+    [api, change],
+  );
+  const startNew = useCallback(() => change(() => createFresh(api)), [api, change]);
+  const listProjects = useCallback(() => api.listProjects(), [api]);
 
   const send = useCallback(
     async (text: string, contextPartId?: string | null): Promise<boolean> => {
@@ -127,12 +164,14 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
       try {
         const { run_id } = await api.startRun(current.project.id, body);
         setData((d) =>
-          d && {
-            ...d,
-            messages: [...d.messages, { id: `local-${run_id}`, project_id: d.project.id, role: "user", text: body, run_id, created_at: new Date().toISOString() }],
-            runs: [...d.runs, { runId: run_id, number: d.runs.length + 1, initialEvents: [], follow: true }],
-            statuses: { ...d.statuses, [run_id]: "running" },
-          },
+          d && d.project.id === current.project.id // the user may have switched projects while startRun was in flight
+            ? {
+                ...d,
+                messages: [...d.messages, { id: `local-${run_id}`, project_id: d.project.id, role: "user", text: body, run_id, created_at: new Date().toISOString() }],
+                runs: [...d.runs, { runId: run_id, number: d.runs.length + 1, initialEvents: [], follow: true }],
+                statuses: { ...d.statuses, [run_id]: "running" },
+              }
+            : d,
         );
         return true;
       } catch (error) {
@@ -163,8 +202,8 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
       if (project && newest > requestedRevision.current) {
         requestedRevision.current = newest;
         api.getRevision(project.id, newest).then(
-          (revision) => setData((d) => d && { ...d, revision }), // swap only after the fetch succeeded
-          () => setAlert(t("error.revision")),
+          (revision) => setData((d) => (d && d.project.id === project.id ? { ...d, revision } : d)), // swap only after the fetch succeeded, and only for the project still shown
+          () => dataRef.current?.project.id === project.id && setAlert(t("error.revision")),
         );
       }
     },
@@ -183,5 +222,8 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
     send,
     cancel,
     reportRun,
+    open,
+    startNew,
+    listProjects,
   };
 }

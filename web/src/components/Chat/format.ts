@@ -16,3 +16,15 @@ export function runDuration(run: RunView): string {
   const ms = Date.parse(run.finishedAt) - Date.parse(run.startedAt);
   return t("run.duration", { s: (ms / 1000).toFixed(1) });
 }
+
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** "3 hours ago", "yesterday"; an unparsable timestamp gives "". */
+export function relativeTime(iso: string, now = Date.now()): string {
+  const seconds = (Date.parse(iso) - now) / 1000;
+  if (Number.isNaN(seconds)) return "";
+  for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]] as const) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return relative.format(0, "second");
+}
