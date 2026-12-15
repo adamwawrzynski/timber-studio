@@ -1,10 +1,10 @@
-import { ChevronRight, Code, ListChecks, MessageCircleQuestion, ShieldCheck, Sparkles, Wrench } from "lucide-react";
+import { Code, ListChecks, MessageCircleQuestion, PanelRightOpen, ShieldCheck, Sparkles, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
 import type { StepKind, StepView } from "../../api/types";
 import { t } from "../../i18n/t";
 import { isVerificationStep, parseVerificationReport } from "../../verification/report";
 import { VerdictPill } from "../../verification/VerdictPill";
-import { summarize, stepDuration } from "./format";
+import { stepDuration } from "./format";
 import { StatusIcon } from "./StatusBadge";
 
 export const KIND_ICON: Record<StepKind, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
@@ -28,11 +28,11 @@ export function StepLine({ step, onOpen }: { step: StepView; onOpen: (trigger: H
           {step.status !== "running" && <span className="sr-only">{`${t(`step.kind.${step.kind}`)}, ${t(`status.${step.status}`)}`}</span>}
         </span>
         <span className="step__text">
-          <code className="step__name">{step.name}</code> <span className="step__summary">{summarize(step.output)}</span>
+          <code className="step__name">{step.name}</code>
         </span>
         {report && <VerdictPill verdict={report.verdict} />}
+        <PanelRightOpen size={16} aria-hidden={true} className="step__go" />
         <span className="step__duration">{stepDuration(step.durationMs)}</span>
-        <ChevronRight size={16} aria-hidden={true} className="step__go" />
         <span className="sr-only">{t("step.openDetails")}</span>
       </button>
       {step.status === "error" && step.error && (
