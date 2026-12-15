@@ -110,18 +110,23 @@ def test_prompt_states_coordinates_and_units() -> None:
         "millimetres",
         "y axis points up",
         "y = 0",
-        "centre of its box",
+        "centre of the part",
     ):
         assert phrase in TEXT
 
 
 @pytest.mark.requirement("AGENT-LOOP-042.S2")
-def test_prompt_states_box_only_modelling_and_editing() -> None:
+def test_prompt_states_shapes_editing_and_locks() -> None:
     for phrase in (
-        "box-shaped",
+        "box, cylinder or tapered_leg",
         "approximate",
-        "remove_part",
-        "add_part",
+        "move_part",
+        "resize_part",
+        "rename_part",
+        "set_material",
+        "duplicate_part",
+        "add_joint",
+        "locked parts cannot be changed",
         "instead of describing",
     ):
         assert phrase in TEXT

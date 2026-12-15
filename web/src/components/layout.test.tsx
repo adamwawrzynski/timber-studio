@@ -69,13 +69,13 @@ describe("app shell", () => {
       return <TopBar projectName="Plant stand" revisionNumber={rev} verification={verification} />;
     }
 
-    it("[WEB-FRONTEND-034.S1] a current report shows its verdict next to the revision inside a status region", async () => {
+    it("[WEB-FRONTEND-034.S1] a current report shows its verdict in the revision button inside a status region", async () => {
       const getVerification = vi.fn(async () => ({ revision_number: 6, report: verificationReport(), stale: false }));
       render(<Bar api={{ getVerification }} rev={6} />);
       const status = await screen.findByRole("status");
       expect(await within(status).findByText("Pass")).toBeInTheDocument();
       expect(screen.getByText("Rev.06")).toBeInTheDocument();
-      expect(screen.getByText("Rev.06").compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(status).getByText("Rev.06")).toBeInTheDocument(); // the revision button sits inside the polite status region
     });
 
     it("[WEB-FRONTEND-034.S3] no report shows Not verified; no revision shows no chip and asks nothing", async () => {

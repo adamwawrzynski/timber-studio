@@ -102,7 +102,7 @@ async def run_agent(
         usage["tool_calls"] += 1
         tool = registry.get(call.name)
         close = open_step(
-            "tool",
+            "ask" if call.name == "ask_user" else "tool",
             call.name,
             call.input,
             phase_of(tool.phase if tool else None),

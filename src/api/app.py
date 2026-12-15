@@ -1,13 +1,17 @@
 import httpx
 from fastapi import FastAPI
 
+from src.agent.questions import QuestionBroker
 from src.api.geometry_routes import make_geometry_router
 from src.api.manager import RunManager
+from src.api.parts_routes import make_parts_router
+from src.api.question_routes import make_question_router
 from src.api.references_routes import make_references_router
 from src.api.requirements_routes import make_requirements_router
+from src.api.revisions_routes import make_revisions_router
 from src.api.routes import router
-from src.api.settings_routes import make_settings_router
 from src.api.runs import AgentRunner, Settings
+from src.api.settings_routes import make_settings_router
 from src.api.verification_routes import make_verification_router
 from src.geometry.kernel import GeometryKernel
 from src.references.guard import Resolver, system_resolver
@@ -24,6 +28,7 @@ def create_app(
     store: Store | None = None,
     reference_resolver: Resolver | None = None,
     reference_transport: httpx.AsyncBaseTransport | None = None,
+    questions: QuestionBroker | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Timber Studio")
     app.state.settings = settings or Settings()
@@ -45,4 +50,10 @@ def create_app(
         ),
         prefix="/api",
     )
+    app.include_router(make_revisions_router(app.state.store), prefix="/api")
+    app.include_router(make_parts_router(app.state.store), prefix="/api")
+    if questions is not None:
+        app.include_router(
+            make_question_router(app.state.store, questions), prefix="/api"
+        )
     return app

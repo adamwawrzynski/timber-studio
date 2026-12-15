@@ -1,0 +1,120 @@
+/* Revision button and popover (add-revision-popover). Tokens only. */
+.topbar__revwrap {
+  position: relative;
+}
+
+.revbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  font-size: var(--text-dense);
+}
+
+.revbtn__rev {
+  font-family: var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.revpop {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: var(--space-3);
+  width: 380px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md, 0 4px 16px rgb(0 0 0 / 12%));
+}
+
+.revpop h2,
+.revpop h3 {
+  margin: 0;
+}
+
+.revpop__title {
+  font-size: var(--text-body);
+}
+
+.revpop h3 {
+  font-size: var(--text-dense);
+  color: var(--ink-muted);
+}
+
+.revpop__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revpop__row {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.revpop__head,
+.revpop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.revpop__num {
+  font-family: var(--font-mono);
+}
+
+.revpop__muted {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.revpop__btn,
+.revpop__link {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+}
+
+.revpop__link {
+  justify-self: start;
+  border-color: transparent;
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.revpop__diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.revpop__ids {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+}
+
+.revpop__alert {
+  margin: 0;
+  color: var(--status-fail-text);
+}

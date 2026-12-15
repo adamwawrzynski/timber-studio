@@ -1,9 +1,9 @@
 """Typed, revision-bound verification reports and the pure verdict rule (VERIFY-001, 002, 008)."""
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CheckStatus(StrEnum):
@@ -42,12 +42,31 @@ class VerificationReport(BaseModel):
     checks: list[CheckResult]
 
 
+class DimensionTarget(BaseModel):
+    """A bound on the design's overall extent along one axis (VERIFY-016)."""
+
+    axis: Literal["x", "y", "z"]
+    min_mm: float | None = None
+    max_mm: float | None = None
+
+    @model_validator(mode="after")
+    def _has_a_bound(self) -> "DimensionTarget":
+        if self.min_mm is None and self.max_mm is None:
+            raise ValueError("a dimension target needs min_mm or max_mm")
+        return self
+
+
 class VerifyConfig(BaseModel):
     interference_tolerance_mm3: float = 1.0
     contact_tolerance_mm: float = 0.5
     min_contact_area_mm2: float = (
         100.0  # edge or corner touching must not count as a joint
     )
+    stock_max_length_mm: float = 2440.0  # sheet / long board
+    stock_max_width_mm: float = 1220.0
+    stock_max_thickness_mm: float = 100.0
+    max_drill_mm: float = 25.0  # largest bit a hand drill is assumed to have
+    dimension_targets: list[DimensionTarget] = Field(default_factory=list)
 
 
 _UNSETTLED = {CheckStatus.INCONCLUSIVE, CheckStatus.NOT_EVALUATED, CheckStatus.STALE}

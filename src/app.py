@@ -15,14 +15,16 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from src.agent.builtin_tools import default_tools
-from src.agent.reference_tools import reference_tools
-from src.agent.requirement_tools import requirement_tools
+from src.agent.furniture_tools import furniture_tools
 from src.agent.prompts import SYSTEM_PROMPT
 from src.agent.providers.anthropic import DEFAULT_MODEL, AnthropicProvider
 from src.agent.providers.base import LLMProvider
 from src.agent.providers.openai import DEFAULT_MODEL as OPENAI_DEFAULT_MODEL
 from src.agent.providers.openai import OpenAIProvider
 from src.agent.providers.scripted import ScriptedProvider
+from src.agent.questions import QuestionBroker, ask_user_tool
+from src.agent.reference_tools import reference_tools
+from src.agent.requirement_tools import requirement_tools
 from src.agent.runner import make_runner
 from src.agent.types import Budget
 from src.api.app import create_app
@@ -134,9 +136,12 @@ def create_default_app() -> FastAPI:
         # The first cadquery import takes seconds; pay it off the request path. Failure is the gate's INCONCLUSIVE.
         threading.Thread(target=_warm_up, args=(kernel,), daemon=True).start()
 
+    questions = QuestionBroker()
     tools = guard_tools(
         [
             *default_tools(),
+            *furniture_tools(),
+            ask_user_tool(questions),
             verify_design_tool(kernel, config),
             *requirement_tools(store),
             *reference_tools(store),
@@ -155,6 +160,7 @@ def create_default_app() -> FastAPI:
         ),
         kernel=kernel,
         store=store,
+        questions=questions,
     )
     app.state.provider_builder = lambda _settings: factory()
     return app

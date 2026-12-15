@@ -17,8 +17,10 @@ IDS = [
     "geometry_validity",
     "part_interference",
     "connectivity",
+    "joint_validity",
     "external_dimensions",
-    "joint_fit",
+    "stock_fit",
+    "tool_access",
     "structural_analysis",
 ]
 
@@ -246,10 +248,12 @@ def test_unevaluated_areas_are_visible(kernel):
     parts = [box("P-001", 0), box("P-002", 100)]
     report = verify_revision(revision(parts), kernel)
     assert [c.check_id for c in report.checks] == IDS
-    for check in report.checks[-3:]:
-        assert check.status is CheckStatus.NOT_EVALUATED
-        assert check.required is False
-        assert check.message
+    checks = by_id(report)
+    for name in ("external_dimensions", "structural_analysis"):
+        assert checks[name].status is CheckStatus.NOT_EVALUATED
+        assert checks[name].required is False
+        assert checks[name].message
+    assert checks["joint_validity"].status is CheckStatus.PASS
     assert report.verdict is Verdict.PASS
 
 

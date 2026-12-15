@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { Part } from "../api/types";
 import { GlbScene } from "./GlbScene";
 import { PartsScene } from "./PartsScene";
@@ -24,5 +25,6 @@ interface Props extends SceneToolProps {
 /** The revision's GLB when it is ready, the boxes from the parts JSON while it loads or when it is unavailable. */
 export function ModelLayer({ layer, loadModel, ...scene }: Props) {
   const model = useRevisionModel(layer.projectId, layer.revisionNumber, loadModel);
-  return model ? <GlbScene model={model} {...scene} /> : <PartsScene parts={layer.parts} {...scene} />;
+  const lockedIds = useMemo(() => new Set(layer.parts.filter((p) => p.locked).map((p) => p.id)), [layer.parts]);
+  return model ? <GlbScene model={model} lockedIds={lockedIds} {...scene} /> : <PartsScene parts={layer.parts} {...scene} />;
 }

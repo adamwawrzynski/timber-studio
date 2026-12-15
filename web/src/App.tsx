@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Config, RunView, StepView } from "./api/types";
 import { BudgetCallout } from "./components/Chat/states/BudgetCallout";
 import { ConnectionLostCallout } from "./components/Chat/states/ConnectionLostCallout";
@@ -13,7 +13,12 @@ import { t } from "./i18n/t";
 import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
-import { getConfig, getVerification } from "./api/client";
+import { answerQuestion, getConfig, getRevisionDiff, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
+import { AskCard, type AskApi } from "./ask/AskCard";
+import { LockSuggestion } from "./parts/LockSuggestion";
+import { PartsLayer } from "./parts/PartsLayer";
+import { suggestLocks } from "./parts/suggestLocks";
+import type { RevisionsApi } from "./revisions/RevisionPopover";
 import { useVerification, type VerificationApi } from "./verification/useVerification";
 import { Viewport } from "./viewport/Viewport";
 import { pruneSelection } from "./viewport/pruneSelection";
@@ -48,6 +53,10 @@ const useStreamFeed: UseRunFeed = ({ runId, initialEvents, follow }) => {
 
 const realVerification: VerificationApi = { getVerification };
 
+/** Revision history, part locks and question answers (add-revision-popover, add-part-lock, add-furniture-tools). */
+export type ActionsApi = RevisionsApi & AskApi & { lockPart: typeof lockPart };
+const realActions: ActionsApi = { listRevisions, restoreRevision, getRevisionDiff, getRevisionVerification, lockPart, answerQuestion };
+
 interface AppProps {
   api?: ProjectApi;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -58,15 +67,20 @@ interface AppProps {
   requirementsApi?: RequirementsApi;
   referencesApi?: ReferencesApi;
   settingsApi?: SettingsApi;
+  actionsApi?: ActionsApi;
 }
 
-export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification, requirementsApi: reqApi = requirementsApi, referencesApi: refApi = referencesApi, settingsApi: setApi = settingsApi }: AppProps) {
+export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification, requirementsApi: reqApi = requirementsApi, referencesApi: refApi = referencesApi, settingsApi: setApi = settingsApi, actionsApi = realActions }: AppProps) {
   const p = useProject(api, storage, projectId);
   const verification = useVerification(verificationApi, p.project?.id ?? null, p.currentRevision?.number ?? null, p.finishedRuns);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ text: string } | null>(null);
   const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
   const [dismissedBudget, setDismissedBudget] = useState<ReadonlySet<string>>(new Set());
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
+  const [lockIds, setLockIds] = useState<string[] | null>(null);
+  const [lockFailed, setLockFailed] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
   const [shownProject, setShownProject] = useState<string | null>(null);
   // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
   const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings"; opener: HTMLElement | null } | null>(null);
@@ -80,6 +94,10 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
     setOpen(null);
     setDismissedBudget(new Set());
     setPanel(null);
+    setHiddenIds(new Set());
+    setLockIds(null);
+    setLockFailed(false);
+    setPartsOpen(false);
   }
 
   const currentId = p.project?.id ?? null;
@@ -96,6 +114,17 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
   const selectedPart = parts.find((x) => x.id === selected);
 
+  const toggleLock = async (id: string, locked: boolean) => {
+    if (p.project) p.adoptRevision(await actionsApi.lockPart(p.project.id, id, locked));
+  };
+  const closeParts = useCallback(() => setPartsOpen(false), []);
+  const toggleHidden = (id: string) =>
+    setHiddenIds((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   const dismissBudget = (runId: string) => setDismissedBudget((s) => new Set(s).add(runId));
   // each run starts without chat history, so a continuation must restate what the user asked for
   const originalRequest = (runId: string) =>
@@ -109,6 +138,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       {feed.run.runId === lastRunId && p.project && config?.autonomy === "ask" && needsApproval(feed.run) && (
         <ApprovalCallout projectId={p.project.id} api={setApi} onContinue={() => void p.send(t("state.approvedPrompt"), selected ?? undefined)} />
       )}
+      <AskCard run={feed.run} api={actionsApi} />
       {feed.run.status === "budget_exceeded" && !dismissedBudget.has(feed.run.runId) && (
         <BudgetCallout
           iterations={feed.run.usage?.iterations ?? 0}
@@ -133,6 +163,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         projectName={p.project?.name ?? null}
         revisionNumber={p.currentRevision?.number ?? null}
         verification={verification}
+        revisions={p.project ? { api: actionsApi, projectId: p.project.id, onRestored: p.adoptRevision } : undefined}
         projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
         actions={
           p.project && (
@@ -182,7 +213,13 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         renderRunStatus={renderRunStatus}
         onPickExample={p.project ? (text) => setDraft({ text }) : undefined}
         composer={{
-          onSend: (text) => p.send(text, selected ?? undefined),
+          onSend: async (text) => {
+            setLockIds(null);
+            const sent = await p.send(text, selected ?? undefined);
+            const ids = sent ? suggestLocks(selected ? `@${selected} ${text}` : text, parts) : [];
+            setLockIds(ids.length > 0 ? ids : null);
+            return sent;
+          },
           onStop: p.cancel,
           draft,
           placeholder: p.transcript.length === 0 ? t("composer.placeholder.empty") : undefined,
@@ -194,20 +231,52 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       >
         <NoKeyCallout config={config} />
         <LiveAgentOffNotice config={config} />
+        {lockIds && (
+          <LockSuggestion
+            ids={lockIds}
+            onLock={async (ids) => {
+              for (const id of ids) await toggleLock(id, true);
+              setLockIds(null);
+            }}
+            onDismiss={() => setLockIds(null)}
+          />
+        )}
         {p.transcript.length > 0 && <RequirementChips requirements={requirements.requirements} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />}
         <RequirementsToast message={requirements.toast} />
       </Chat>
       <main>
         <Viewport
-          parts={parts}
+          parts={parts.filter((x) => !hiddenIds.has(x.id))}
+          alsoHidden={hiddenIds}
           projectId={p.project?.id}
           revisionNumber={p.currentRevision?.number}
+          onTogglePartsList={() => setPartsOpen((o) => !o)}
           selectedId={selected}
           onSelect={setSelectedId}
           onClear={() => setSelectedId(null)}
           revisionError={p.alert === t("error.revision")}
           onAsk={() => setDraft({ text: t("selection.askPrefill") })}
+          onToggleLock={(id, locked) => {
+            setLockFailed(false);
+            toggleLock(id, locked).catch(() => setLockFailed(true));
+          }}
         />
+        <PartsLayer
+          open={partsOpen}
+          onClose={closeParts}
+          parts={parts}
+          selectedId={selected}
+          hiddenIds={hiddenIds}
+          verification={verification}
+          onSelect={setSelectedId}
+          onToggleHidden={toggleHidden}
+          onToggleLock={toggleLock}
+        />
+        {lockFailed && (
+          <p role="alert" className="viewport__alert">
+            {t("parts.lockError")}
+          </p>
+        )}
         {open && (
           <StepDrawer
             step={open.step}
