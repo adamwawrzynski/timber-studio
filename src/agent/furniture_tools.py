@@ -75,6 +75,11 @@ class _AddJoint(_PartId):
     width_mm: float = Field(gt=0)
     length_mm: float = Field(gt=0)
     thickness_mm: float | None = Field(default=None, gt=0)
+    with_dowel: bool = False  # dowel only: also add the physical dowel as a part
+
+
+# a cylinder stands along y; this rotates it to lie along the joint axis
+_LIE_ALONG = {"x": [0, 0, 90], "y": [0, 0, 0], "z": [90, 0, 0]}
 
 
 def _done(
@@ -154,7 +159,9 @@ def _add_joint(args: _AddJoint, ctx: ToolContext) -> dict[str, Any]:
     taken = [int(j.id[2:]) for p in parts for j in p.joints if j.id[2:].isdigit()]
     joint_id = f"J-{max(taken, default=0) + 1:03d}"
     roles = ("tenon", "mortise") if args.kind == "tenon" else ("hole", "hole")
-    shared = args.model_dump(exclude={"part_id", "with_part"})
+    if args.with_dowel and args.kind != "dowel":
+        raise ValueError("with_dowel only applies to kind dowel")
+    shared = args.model_dump(exclude={"part_id", "with_part", "with_dowel"})
     side_a = Joint(id=joint_id, role=roles[0], with_part=b.id, **shared)
     side_b = Joint(id=joint_id, role=roles[1], with_part=a.id, **shared)
     _, revision = ctx.project.update_parts(
@@ -165,7 +172,27 @@ def _add_joint(args: _AddJoint, ctx: ToolContext) -> dict[str, Any]:
         run_id=ctx.run_id,
         summary=f"Join {a.id} and {b.id} ({args.kind})",
     )
-    return _done(ctx, [a.id, b.id], revision, joint_id=joint_id)
+    if not args.with_dowel:
+        return _done(ctx, [a.id, b.id], revision, joint_id=joint_id)
+    # shortcut: two revisions (joint, then dowel part); the joint-only state is itself valid
+    (dowel,), revision = ctx.project.add_parts(
+        [
+            NewPart(
+                name=f"Dowel {joint_id}",
+                kind="cylinder",
+                size_mm=[args.width_mm, args.length_mm, args.width_mm],
+                position_mm=args.position_mm,
+                rotation_deg=_LIE_ALONG[args.axis],
+                material="beech",
+                color="#d9c29a",
+            )
+        ],
+        run_id=ctx.run_id,
+        summary=f"Dowel for {joint_id}",
+    )
+    return _done(
+        ctx, [a.id, b.id, dowel.id], revision, joint_id=joint_id, dowel_part_id=dowel.id
+    )
 
 
 def furniture_tools() -> list[Tool]:
@@ -205,7 +232,8 @@ def furniture_tools() -> list[Tool]:
             "Join two touching parts with a tenon (tenon on part_id, mortise in with_part), dowel or screw "
             "(bored through both). position_mm is the joint centre on the contact plane, axis the "
             "direction it runs, length_mm its total length (half in each part), width_mm the tenon "
-            "width or the dowel/screw diameter.",
+            "width or the dowel/screw diameter. with_dowel=true (dowel only) also adds the dowel itself as a "
+            "cylinder part filling the two holes.",
             _AddJoint,
             _add_joint,
         ),

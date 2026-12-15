@@ -25,6 +25,7 @@ def make_runner(
     tools: list[Tool],
     budget: Budget | Callable[[], Budget] | None = None,
     gate: CompletionGate | None = None,
+    plan_check: Callable[[str, str], str | None] | None = None,
 ) -> Callable[[Any], Awaitable[None]]:
     async def runner(ctx: RunContextLike) -> None:
         try:
@@ -55,6 +56,7 @@ def make_runner(
             or Budget(),  # callable: read live limits per run
             cancelled=ctx.cancelled,
             gate=gate,
+            plan_check=plan_check,
         )
 
     return runner

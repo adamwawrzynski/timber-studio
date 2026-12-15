@@ -1,5 +1,6 @@
 """Deterministic checks over a revision's parts (VERIFY-003..006). Imports only the domain, the kernel port and the stdlib."""
 
+import math
 from collections.abc import Callable
 from itertools import combinations
 
@@ -122,14 +123,21 @@ def part_interference(
     )
 
 
-def _supports(model: BuiltModel, a: str, b: str, cfg: VerifyConfig) -> bool:
+def _supports(model: BuiltModel, pa: Part, pb: Part, cfg: VerifyConfig) -> bool:
     """Parts hold each other only through real overlap or a face contact of at least min_contact_area_mm2."""
+    a, b = pa.id, pb.id
+    # a cylinder (a dowel) rests on its whole end face, which may be smaller than the generic threshold
+    ends = [
+        0.9 * math.pi * (p.size_mm[0] / 2) ** 2
+        for p in (pa, pb)
+        if p.kind == "cylinder"
+    ]
+    needed = min([cfg.min_contact_area_mm2, *ends])
     if model.common_volume_mm3(a, b) > cfg.interference_tolerance_mm3:
         return True  # reported by part_interference; not additionally "floating"
     return (
         model.distance_mm(a, b) <= cfg.contact_tolerance_mm
-        and model.contact_area_mm2(a, b, cfg.contact_tolerance_mm)
-        >= cfg.min_contact_area_mm2
+        and model.contact_area_mm2(a, b, cfg.contact_tolerance_mm) >= needed
     )
 
 
@@ -145,7 +153,7 @@ def connectivity(
         return x
 
     for a, b in combinations(parts, 2):
-        if _supports(model, a.id, b.id, cfg):
+        if _supports(model, a, b, cfg):
             root[find(a.id)] = find(b.id)
     groups: dict[str, list[str]] = {}
     for p in parts:

@@ -69,7 +69,7 @@ async def test_gate_can_be_switched_off(
 ) -> None:
     _env(monkeypatch, tmp_path, verify="off")
     seen: list[str] = []
-    provider = ScriptedProvider.plant_stand()
+    provider = ScriptedProvider.plant_stand(planned=True)
     complete = provider.complete
 
     async def spying(messages: Any, tool_specs: Any, on_text: Any = None) -> Any:
@@ -78,7 +78,9 @@ async def test_gate_can_be_switched_off(
 
     provider.complete = spying  # type: ignore[method-assign]
     monkeypatch.setattr(
-        ScriptedProvider, "plant_stand", classmethod(lambda cls: provider)
+        ScriptedProvider,
+        "plant_stand",
+        classmethod(lambda cls, planned=False: provider),
     )
     async with client_for(create_default_app()) as client:
         _, events = await _run_demo(client)
@@ -132,7 +134,7 @@ async def test_default_app_offers_the_new_tools_and_the_answer_endpoint(
 ) -> None:
     _env(monkeypatch, tmp_path, verify="off")
     seen: list[str] = []
-    provider = ScriptedProvider.plant_stand()
+    provider = ScriptedProvider.plant_stand(planned=True)
     complete = provider.complete
 
     async def spying(messages: Any, tool_specs: Any, on_text: Any = None) -> Any:
@@ -141,7 +143,9 @@ async def test_default_app_offers_the_new_tools_and_the_answer_endpoint(
 
     provider.complete = spying  # type: ignore[method-assign]
     monkeypatch.setattr(
-        ScriptedProvider, "plant_stand", classmethod(lambda cls: provider)
+        ScriptedProvider,
+        "plant_stand",
+        classmethod(lambda cls, planned=False: provider),
     )
     async with client_for(create_default_app()) as client:
         await _run_demo(client)
