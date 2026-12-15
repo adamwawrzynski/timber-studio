@@ -10,4 +10,4 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `pnpm test`, `pnpm typecheck`, `pnpm lint`, requirement coverage clean
+- [x] 3.1 `pnpm test`, `pnpm typecheck`, `pnpm lint`, requirement coverage clean

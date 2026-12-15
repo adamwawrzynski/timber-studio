@@ -7,7 +7,7 @@ For a step satisfying `isVerificationStep`, the drawer's Details tab SHALL show,
 - **WHEN** the drawer opens for a verification step whose report has four checks (`schema_validity` PASS, `geometry_validity` PASS, `part_interference` FAIL with parts `P-004` and `P-002`, `external_dimensions` NOT_EVALUATED with `required` false)
 - **THEN** the dialog lists the four checks in that order, each with its id and a status shape and label, marks the first three "required", shows the failing check's message and `P-004`, `P-002`, and shows "Rev.NN" of the report with the "Needs repair" pill
 
-#### Scenario: WEB-FRONTEND-033.S2 — Other steps show no check list
+#### Scenario: WEB-FRONTEND-033.S2 — Other steps keep the old drawer
 - **WHEN** the drawer opens for a finished `add_part` step
 - **THEN** no check list or verdict pill is rendered and the Input and Output JSON are shown as before
 

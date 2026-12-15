@@ -13,4 +13,4 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `uv run pytest`, `uv run pre-commit run --all-files`, `pnpm test`, requirement coverage clean
+- [x] 3.1 `uv run pytest`, `uv run pre-commit run --all-files`, `pnpm test`, requirement coverage clean

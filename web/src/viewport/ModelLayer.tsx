@@ -1,6 +1,7 @@
 import type { Part } from "../api/types";
 import { GlbScene } from "./GlbScene";
 import { PartsScene } from "./PartsScene";
+import type { SceneToolProps } from "./sceneProps";
 import { type LoadModel, useRevisionModel } from "./useRevisionModel";
 
 /** What the viewport shows for one revision: its parts, and where its GLB lives. */
@@ -10,7 +11,7 @@ export interface SceneLayer {
   revisionNumber?: number | null;
 }
 
-interface Props {
+interface Props extends SceneToolProps {
   layer: SceneLayer;
   loadModel?: LoadModel;
   selectedId: string | null;

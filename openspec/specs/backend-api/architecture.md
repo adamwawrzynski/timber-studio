@@ -14,20 +14,24 @@ BACKEND-API-001.S1/S2), `src/api/runs.py` (`Settings`, `RunContext`, `ProjectHan
 flowchart TD
     start(["AgentEvent built from data"]) --> isdict{"data is a dict whose payload is a dict?"}
     isdict -- "no" --> passthrough["return data unchanged (payload must already be a model)"]
-    isdict -- "yes" --> lookup{"EVENT_PAYLOADS has a model for data.type?"}
+    isdict -- "yes" --> lookup{"EVENT_PAYLOADS has a model for data.type? (8 types incl. decision.recorded)"}
     lookup -- "no" --> notyped["return data unchanged"]
     notyped --> literal["type Literal rejects the unknown type"]
     literal --> rej1(["ValidationError"])
-    lookup -- "yes" --> validate["model.model_validate(payload)"]
+    lookup -- "yes" --> validate["model.model_validate(payload): new fields decision_id / revision_id default to None, phase must be one of the 7 names or null"]
     validate --> ok{"payload valid?"}
     ok -- "yes" --> typed(["AgentEvent with typed payload"])
     ok -- "no (missing field or bad enum)" --> rej2(["ValidationError"])
 
     req1S3[["BACKEND-API-001"]]
     req1S4[["BACKEND-API-001"]]
+    req100a[["BACKEND-API-100"]]
+    req100b[["BACKEND-API-100"]]
     typed -.->|"BACKEND-API-001<br/>S3 Event payload is validated per type"| req1S3
     literal -.->|"BACKEND-API-001<br/>S4 Unknown type or malformed payload is rejected"| req1S4
     rej2 -.->|"BACKEND-API-001<br/>S4 Unknown type or malformed payload is rejected"| req1S4
+    typed -.->|"BACKEND-API-100<br/>S1 New fields validate (unknown phase lands in rej2)"| req100a
+    validate -.->|"BACKEND-API-100<br/>S2 Old stored events still load (defaults)"| req100b
 ```
 
 ## `Store` (`src/store/sqlite.py`)
@@ -58,7 +62,7 @@ flowchart TD
     subgraph listev["list_events(run_id, after)"]
         l1(["list_events"]) --> l2{"run exists?"}
         l2 -- "no" --> l3(["return empty list"])
-        l2 -- "yes" --> l4(["return events with seq greater than after, ordered by seq"])
+        l2 -- "yes" --> l4(["return events with seq greater than after, ordered by seq (old rows validate through the same defaults)"])
     end
 
     subgraph revs["allocate_part_id / create_revision / get_revision / current_revision"]
@@ -89,6 +93,7 @@ flowchart TD
     req2c[["BACKEND-API-002"]]
     req2d[["BACKEND-API-002"]]
     req2e[["BACKEND-API-002"]]
+    req100c[["BACKEND-API-100"]]
     req3a[["BACKEND-API-003"]]
     req3b[["BACKEND-API-003"]]
     req3c[["BACKEND-API-003"]]
@@ -104,6 +109,7 @@ flowchart TD
     a11 -.->|"BACKEND-API-002<br/>S5 run.finished closes the run"| req2d
     a5 -.->|"BACKEND-API-002<br/>S5 run.finished closes the run"| req2d
     l4 -.->|"BACKEND-API-002<br/>S2 Listing after a sequence number"| req2e
+    l4 -.->|"BACKEND-API-100<br/>S3 Decision events replay in order"| req100c
     r3 -.->|"BACKEND-API-003<br/>S4 Part ids are never reused"| req3a
     r6 -.->|"BACKEND-API-003<br/>S3 Revision numbers per project"| req3b
     r10 -.->|"BACKEND-API-003<br/>S5 Stored revisions are immutable snapshots"| req3c
