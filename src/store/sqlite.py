@@ -11,6 +11,9 @@ from pydantic import BaseModel
 
 from src.domain.events import AgentEvent
 from src.domain.models import Message, Part, Project, Revision, RevisionSummary
+from src.store.references import ReferenceStore
+from src.store.requirements import RequirementStore
+from src.store.settings import SettingsStore
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects(
@@ -64,6 +67,9 @@ class Store:
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(SCHEMA)
+        self.requirements = RequirementStore(self._db)
+        self.references = ReferenceStore(self._db)
+        self.app_settings = SettingsStore(self._db)
 
     def close(self) -> None:
         self._db.close()

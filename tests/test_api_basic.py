@@ -29,7 +29,8 @@ async def test_config_scripted(tmp_path) -> None:
     app = make_app(tmp_path, settings=Settings(provider="scripted"))
     async with client_for(app) as client:
         response = await client.get("/api/config")
-    assert response.json() == {"provider": "scripted", "has_key": True}
+    assert response.json()["provider"] == "scripted"
+    assert response.json()["has_key"] is True
 
 
 @pytest.mark.requirement("BACKEND-API-004.S3")
@@ -37,7 +38,8 @@ async def test_config_anthropic_without_key(tmp_path) -> None:
     app = make_app(tmp_path, settings=Settings(provider="anthropic", model="m"))
     async with client_for(app) as client:
         response = await client.get("/api/config")
-    assert response.json() == {"provider": "anthropic", "has_key": False}
+    assert response.json()["provider"] == "anthropic"
+    assert response.json()["has_key"] is False
 
 
 @pytest.mark.requirement("BACKEND-API-004.S4")

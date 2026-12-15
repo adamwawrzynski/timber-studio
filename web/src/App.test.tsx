@@ -80,6 +80,26 @@ describe("App", () => {
     expect(within(screen.getByRole("region", { name: "Design chat" })).getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
+  it("[SETTINGS-009.S1] live_agent off disables the composer and explains why", async () => {
+    const config = { ...fixtures.config.scripted, capabilities: { live_agent: false, byok: true, custom_code: false } };
+    setup({ getConfig: vi.fn(async () => config) });
+    expect(await screen.findByText(/replays recorded runs only/)).toBeInTheDocument();
+    const chat = within(screen.getByRole("region", { name: "Design chat" }));
+    await userEvent.setup().type(chat.getByRole("textbox"), "a table"); // an empty box disables Send anyway
+    expect(chat.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("opens a panel in place of the chat from the top bar and returns focus on Back to chat", async () => {
+    setup();
+    await screen.findAllByRole("status");
+    const user = userEvent.setup();
+    const opener = await screen.findByRole("button", { name: /requirements/i });
+    await user.click(opener);
+    await user.click(await screen.findByRole("button", { name: /back to chat/i }));
+    expect(screen.queryByRole("button", { name: /back to chat/i })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it("the demo's REPAIR then PASS run shows both pills and the chip follows the run's end", async () => {
     const repair = verificationReport({ verdict: "REPAIR", revision_number: 2, summary: "REPAIR - part_interference: overlap" });
     const pass = verificationReport({ revision_number: 3 });

@@ -266,15 +266,18 @@ flowchart TD
     p3 -.->|"BACKEND-API-009<br/>S3 Unknown run (via _run_or_404)"| req9
 ```
 
-## `config` (`src/api/routes.py`)
+## `config` (`src/api/routes.py`, payload in `src/settings/runtime.py::config_payload`)
 
 ```mermaid
 flowchart TD
     k1(["GET /config"]) --> k2{"provider is scripted?"}
     k2 -- "yes" --> k3(["has_key = true"])
-    k2 -- "no (anthropic or openai)" --> k4{"api_key set?"}
-    k4 -- "yes" --> k5(["has_key = true, key itself never returned"])
-    k4 -- "no" --> k6(["has_key = false"])
+    k2 -- "no (anthropic or openai)" --> k4{"memory key or environment key for the provider?"}
+    k4 -- "yes" --> k5(["has_key = true, key_storage = memory or environment, key itself never returned"])
+    k4 -- "no" --> k6(["has_key = false, key_storage = null"])
+    k3 --> k7["add model, autonomy, limits, capabilities (live_agent, byok, custom_code)"]
+    k5 --> k7
+    k6 --> k7
 
     req4a[["BACKEND-API-004"]]
     req4b[["BACKEND-API-004"]]
@@ -313,7 +316,9 @@ flowchart TD
     t2 -- "yes" --> t4["_project_or_404"]
     t4 --> t5{"project exists?"}
     t5 -- "no" --> t6(["404"])
-    t5 -- "yes" --> t7{"store.active_run_id is set?"}
+    t5 -- "yes" --> t5b{"run_blocker: live_agent off, or the provider key tested invalid?"}
+    t5b -- "yes" --> t5c(["403 or 422 with a reason (SETTINGS-003, SETTINGS-004)"])
+    t5b -- "no" --> t7{"store.active_run_id is set?"}
     t7 -- "yes" --> t8(["409, a run is already active"])
     t7 -- "no" --> t9["manager.start_run (no await between check and insert)"]
     t9 --> t10(["202 with run_id"])

@@ -1,3 +1,7 @@
+import { requirementsEn } from "../requirements/strings";
+import { referencesEn } from "../references/strings";
+import { settingsEn } from "../settings/strings";
+
 // Flat message catalog (English). Add keys here; never hard-code user-visible text in components.
 export const en: Record<string, string> = {
   "app.title": "Timber Studio",
@@ -188,3 +192,6 @@ export const en: Record<string, string> = {
   "error.revision": "Could not load the latest revision.",
   "error.generic": "Something went wrong.",
 };
+
+// Feature catalogs live next to their features (web/src/<feature>/strings.ts) and are merged here.
+Object.assign(en, requirementsEn, referencesEn, settingsEn);

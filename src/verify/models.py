@@ -27,6 +27,9 @@ class CheckResult(BaseModel):
     required: bool
     message: str
     part_ids: list[str] = Field(default_factory=list)
+    requirement_ids: list[str] = Field(
+        default_factory=list
+    )  # REQ-xxx this check depends on
     details: dict[str, Any] = Field(default_factory=dict)
 
 

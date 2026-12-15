@@ -147,3 +147,17 @@ Additive; supersedes "`phase` is a free string; this slice's loop uses `null`" a
 - New event `decision.recorded { decision_id: "dec-<n>", text }`: the model's own text of a turn that also calls tools, stored once per turn and emitted before that turn's first `step.started`. Never regenerated; a turn without text records none.
 - `step.finished.revision_id: string | null` (default `null`): the revision the step created (mutating tool; same id as the following `revision.created`) or checked (completion gate).
 - Event types are now eight: the seven above plus `decision.recorded`. Web: `RunView.decisions`, `StepView.{decisionId, revisionId}`; the run card groups by `phase` and falls back (`check` -> verify, else design) when it is null.
+
+## M2 additions: requirements, references, settings (changes `add-requirements`, `add-references`, `add-settings-byok`)
+
+No event type and no existing schema changes. New HTTP surface (prefix `/api`) and entities:
+
+- **Requirements** (`REQUIREMENTS-001..006`): `Requirement { id: "REQ-001", text, priority: "must"|"should"|"could", source: "user"|"inferred"|"reference", status: "confirmed"|"proposed", created_at, updated_at }`, served with `changed_since_revision: bool`.
+  `GET|POST /projects/{id}/requirements`, `PATCH|DELETE /projects/{id}/requirements/{REQ}`, `POST .../{REQ}/confirm`. Agent tools `add_requirement`, `update_requirement`, `get_requirements` (they create no revision). `CheckResult.requirement_ids: [REQ-xxx]` (default `[]`):
+  `GET /projects/{id}/verification` returns a check as `STALE` (message names the id; verdict recomputed) when a requirement it depends on was edited or removed after the check ran. Stored events are never rewritten.
+- **References** (`REFERENCES-001..008`): `Reference { id: "REF-001", kind: "url"|"image", url, filename, media_type, use_for: "style"|"dimensions"|"material"|"other", status: "fetched"|"blocked"|"failed", blocked_reason, untrusted: true, facts: [{label,value}], interpretation: {text, confidence 0..1}|null, created_at }`.
+  Facts are written by the harness only, the interpretation by the agent tool only. `GET|POST /projects/{id}/references` (`{url, use_for}`; a refused link is stored as `blocked` with a reason), `POST .../references/image` (`{filename, media_type, data_base64, use_for}`, 5 MiB, PNG/JPEG/WebP), `GET|DELETE .../references/{REF}`, `GET .../references/{REF}/image`.
+  Fetch rules: http/https, ports 80/443, every resolved address public, connection pinned to the validated address, ≤3 redirects each re-validated, 10 s, 1 MiB, text/html|text/plain|PNG|JPEG|WebP. Agent tools `list_references`, `get_reference` (content quoted between `<<<UNTRUSTED_REFERENCE_DATA` / `UNTRUSTED_REFERENCE_DATA>>>`; images as an opaque `image_token`), `set_reference_interpretation`.
+- **Settings** (`SETTINGS-001..009`): `GET|PATCH /settings`, `PUT|DELETE /settings/keys/{provider}` (key kept in process memory only), `POST /settings/test`, `GET /settings/models`, `POST /settings/budget/raise`, `POST /projects/{id}/approvals`.
+  `GET /config` is now a superset: `{ provider, has_key, model, key_storage: "memory"|"environment"|null, autonomy, limits: {max_iterations, max_tool_calls}, capabilities: {live_agent, byok, custom_code} }`.
+  Environment: `TIMBER_LIVE_AGENT` (on), `TIMBER_BYOK` (on), `TIMBER_CUSTOM_CODE` (off). Autonomy `ask` makes mutating tools fail with `approval_required:` until the user approves one run.

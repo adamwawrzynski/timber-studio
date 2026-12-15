@@ -63,3 +63,9 @@
   display: inline-flex;
   min-height: 24px;
 }
+
+.topbar__actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}

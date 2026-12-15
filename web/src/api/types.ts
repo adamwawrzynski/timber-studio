@@ -71,6 +71,12 @@ export interface RunDetail {
 export interface Config {
   provider: "scripted" | "anthropic" | "openai";
   has_key: boolean;
+  // added by add-settings-byok (SETTINGS-004); optional so older fixtures stay valid
+  model?: string;
+  key_storage?: "memory" | "environment" | null;
+  autonomy?: "agentic" | "ask";
+  limits?: { max_iterations: number; max_tool_calls: number };
+  capabilities?: { live_agent: boolean; byok: boolean; custom_code: boolean };
 }
 
 export type StepKind = "tool" | "skill" | "code" | "check" | "plan" | "ask";

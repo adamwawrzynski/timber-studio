@@ -145,18 +145,18 @@ These introduce the persistent project entities from `final-plan.md`. Each needs
 - **Acceptance:** an agent call to move a locked part fails with a tool error and creates no revision.
 
 ### 5.2 Requirements (22)
-- [ ] Backend: `Requirement { id: "REQ-001", text, priority, source: user|inferred|reference, status: confirmed|proposed, created/updated }`, CRUD endpoints, store table
-- [ ] Agent tools: `add_requirement`, `update_requirement`; inferred requirements are created as `proposed`
-- [ ] Panel replaces the chat: priority, source, status; **Confirm / Remove** for inferred ones; edit text
-- [ ] Editing a requirement marks dependent checks `STALE` (needs check ↔ requirement dependency in `VerificationReport`) and records why the next revision was created
-- [ ] Requirement chips in chat after the first message (Flow A); toast "3 requirements preserved · 1 updated"
+- [x] Backend: `Requirement { id: "REQ-001", text, priority, source: user|inferred|reference, status: confirmed|proposed, created/updated }`, CRUD endpoints, store table
+- [x] Agent tools: `add_requirement`, `update_requirement`; inferred requirements are created as `proposed`
+- [x] Panel replaces the chat: priority, source, status; **Confirm / Remove** for inferred ones; edit text _(opened from top-bar buttons until the Phase 4 `⋯` menu exists)_
+- [x] Editing a requirement marks dependent checks `STALE` (needs check ↔ requirement dependency in `VerificationReport`) and records why the next revision was created _(done as a read-time hook in `GET /verification` via `CheckResult.requirement_ids`; no built-in check sets `requirement_ids` yet — the Phase 6 dimension/requirement check must; the "why" of the next revision is carried by the prompt rule to name `REQ-xxx` ids in the revision summary and `changed_since_revision`)_
+- [x] Requirement chips in chat after the first message (Flow A); toast "3 requirements preserved · 1 updated"
 - **Acceptance:** edit REQ → report becomes stale with the requirement ID in the reason; unrelated checks stay PASS.
 
 ### 5.3 References (24)
-- [ ] Backend: `Reference` entity (url or uploaded image, "use for" tag), stored **facts** separate from the agent's **interpretation** (with confidence)
-- [ ] URL fetch with SSRF protection (block private ranges, redirects re-validated), size/type limits, timeout; content stored and marked untrusted; prompt-injection handling (content passed to the model as quoted data)
-- [ ] Image upload (size/type limits) and vision input for providers that support it
-- [ ] Panel replaces the chat: facts vs interpretation, confidence, blocked link shows reason + alternative (screenshot)
+- [x] Backend: `Reference` entity (url or uploaded image, "use for" tag), stored **facts** separate from the agent's **interpretation** (with confidence)
+- [x] URL fetch with SSRF protection (block private ranges, redirects re-validated), size/type limits, timeout; content stored and marked untrusted; prompt-injection handling (content passed to the model as quoted data)
+- [x] Image upload (size/type limits) and vision input for providers that support it
+- [x] Panel replaces the chat: facts vs interpretation, confidence, blocked link shows reason + alternative (screenshot)
 - **Acceptance:** requests to `127.0.0.1`, `169.254.169.254`, `file://` and a redirect to a private IP are refused with a user-visible reason.
 
 ---
@@ -193,11 +193,11 @@ The UI is only as honest as what the agent can build and check. The agent still 
 
 ## Phase 8 — Settings (BYOK), autonomy, cost control
 
-- [ ] Settings panel: provider, model (capability notes: vision, tool calling), API key, budget per run (with cost estimate), autonomy, detail level, connection test
-- [ ] Key handling: stored only where the implementation really stores it; show "never saved on our servers" **only if true**; invalid key → inline error at the field, run does not start
-- [ ] Autonomy modes (Agentic / Ask before changes) enforced by the harness
-- [ ] Budget meter in the chat header; budget-reached callout actions "Raise limit" / "Stop here" wired to the backend
-- [ ] Capability flags (`live_agent`, `byok`, `custom_code`) from `/config`; UI hides or explains features per flag
+- [x] Settings panel: provider, model (capability notes: vision, tool calling), API key, budget per run (with cost estimate), autonomy, detail level, connection test
+- [x] Key handling: stored only where the implementation really stores it; show "never saved on our servers" **only if true**; invalid key → inline error at the field, run does not start
+- [x] Autonomy modes (Agentic / Ask before changes) enforced by the harness _(ask mode blocks mutating tools until the user approves one run; extend `MUTATING_TOOLS` in `src/settings/autonomy.py` for new mutating tools)_
+- [x] Budget meter in the chat header; budget-reached callout actions "Raise limit" / "Stop here" wired to the backend _(meter shows tool calls used/limit under the latest run card, not in a header: Phase 2.2 owns the header; "Raise limit" calls `POST /settings/budget/raise`; "Stop here" stays a client-side dismissal because the run has already ended)_
+- [x] Capability flags (`live_agent`, `byok`, `custom_code`) from `/config`; UI hides or explains features per flag
 - **Acceptance:** key never appears in events, logs or responses (extend `AGENT-LOOP-010` tests).
 
 ---

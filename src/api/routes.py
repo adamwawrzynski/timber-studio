@@ -6,6 +6,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, StringConstraints
 
 from src.api.manager import RunManager
+from src.settings.runtime import config_payload, run_blocker
 from src.domain.models import Message, Project, Revision, RevisionSummary
 from src.store.sqlite import ProjectSummary, RunRow, Store
 
@@ -36,11 +37,7 @@ async def health() -> dict[str, str]:
 
 @router.get("/config")
 async def config(request: Request) -> dict[str, Any]:
-    s = request.app.state.settings
-    return {
-        "provider": s.provider,
-        "has_key": s.provider == "scripted" or bool(s.api_key),
-    }
+    return config_payload(request.app.state.settings)
 
 
 @router.get("/projects")
@@ -111,6 +108,9 @@ def _run_or_404(request: Request, run_id: str) -> RunRow:
 @router.post("/projects/{project_id}/runs", status_code=202)
 async def start_run(project_id: str, body: NewRun, request: Request) -> dict[str, str]:
     _project_or_404(request, project_id)
+    blocked = run_blocker(request.app.state.settings)
+    if blocked:
+        raise HTTPException(*blocked)
     if _store(request).active_run_id(project_id):
         raise HTTPException(409, "a run is already active for this project")
     return {"run_id": _manager(request).start_run(project_id, body.message)}

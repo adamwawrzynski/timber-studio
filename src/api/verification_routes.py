@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import ValidationError
 
 from src.store.sqlite import Store
+from src.verify.requirement_staleness import apply_requirement_staleness
 from src.verify.models import VerificationReport, mark_stale
 
 
@@ -43,7 +44,9 @@ def make_verification_router(store: Store) -> APIRouter:
         current = store.current_revision(project_id)
         report = latest_report(store, project_id)
         if report is not None and current is not None:
-            report = mark_stale(report, current.id)
+            report = apply_requirement_staleness(
+                store, project_id, mark_stale(report, current.id)
+            )
         return {
             "revision_number": current.number if current else None,
             "report": report.model_dump(mode="json") if report else None,

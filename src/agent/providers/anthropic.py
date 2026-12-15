@@ -5,7 +5,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from src.agent.providers.base import ProviderUnavailable
+from src.agent.providers.base import ImageResolver, ProviderUnavailable, attached_image
 from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -20,8 +20,11 @@ class AnthropicProvider:
         client: Any = None,
         system: str | None = None,
         max_tokens: int = 4096,
+        vision: bool = False,
+        image_resolver: ImageResolver | None = None,
     ) -> None:
         self.model, self.system, self.max_tokens = model, system, max_tokens
+        self.vision, self.image_resolver = vision, image_resolver
         if client is None:
             key = api_key or os.environ.get("ANTHROPIC_API_KEY")
             if not key:
@@ -44,7 +47,9 @@ class AnthropicProvider:
         request: dict[str, Any] = {
             "model": self.model,
             "max_tokens": self.max_tokens,
-            "messages": [_to_api_message(m) for m in messages],
+            "messages": [
+                _to_api_message(m, self.vision, self.image_resolver) for m in messages
+            ],
             "tools": [
                 {
                     "name": s.name,
@@ -70,7 +75,9 @@ class AnthropicProvider:
         return AssistantTurn(text, calls, usage)
 
 
-def _to_api_message(message: ChatMessage) -> dict[str, Any]:
+def _to_api_message(
+    message: ChatMessage, vision: bool = False, resolver: ImageResolver | None = None
+) -> dict[str, Any]:
     if message.role == "user":
         return {"role": "user", "content": message.text}
     if message.role == "tool":
@@ -78,7 +85,7 @@ def _to_api_message(message: ChatMessage) -> dict[str, Any]:
             {
                 "type": "tool_result",
                 "tool_use_id": r.call_id,
-                "content": json.dumps(r.output),
+                "content": _result_content(r.output, vision, resolver),
                 "is_error": r.is_error,
             }
             for r in message.tool_results
@@ -90,3 +97,19 @@ def _to_api_message(message: ChatMessage) -> dict[str, Any]:
         for c in message.tool_calls
     ]
     return {"role": "assistant", "content": blocks}
+
+
+def _result_content(
+    output: dict[str, Any], vision: bool, resolver: ImageResolver | None
+) -> Any:
+    image = attached_image(output, vision, resolver)
+    if image is None:
+        return json.dumps(output)
+    media_type, data = image
+    return [
+        {"type": "text", "text": json.dumps(output)},
+        {
+            "type": "image",
+            "source": {"type": "base64", "media_type": media_type, "data": data},
+        },
+    ]

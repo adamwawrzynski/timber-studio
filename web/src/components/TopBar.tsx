@@ -1,4 +1,5 @@
 import { TreePine } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ProjectSummary, VerificationAnswer } from "../api/types";
 import { t } from "../i18n/t";
 import { VerdictPill } from "../verification/VerdictPill";
@@ -31,11 +32,14 @@ export function TopBar({
   revisionNumber,
   verification,
   projects,
+  actions,
 }: {
   projectName: string | null;
   revisionNumber: number | null;
   verification?: VerificationAnswer | null;
   projects?: ProjectActions;
+  /** Buttons that open panels (Requirements, References, Settings); the `⋯` menu will replace them. */
+  actions?: ReactNode;
 }) {
   return (
     <header className="topbar">
@@ -68,6 +72,7 @@ export function TopBar({
           {verification && <VerificationChip answer={verification} />}
         </span>
       )}
+      {actions && <div className="topbar__actions">{actions}</div>}
     </header>
   );
 }

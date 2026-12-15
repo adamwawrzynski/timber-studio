@@ -62,7 +62,7 @@ describe("budget-reached state", () => {
     render(<Harness />);
     expect(screen.getByText("Budget reached.")).toBeInTheDocument();
     expect(screen.getByText(/8 iterations/)).toHaveTextContent("Rev.07");
-    await userEvent.click(screen.getByRole("button", { name: "Continue with more budget" }));
+    await userEvent.click(screen.getByRole("button", { name: "Raise limit" }));
     expect(onContinue).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("button", { name: "Stop here" }));
     expect(screen.queryByText("Budget reached.")).toBeNull();
