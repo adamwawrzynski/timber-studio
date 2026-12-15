@@ -211,3 +211,31 @@ async def test_removing_a_part_removes_its_joints_unless_the_partner_is_locked()
     _, refused = await call(state, "remove_part", {"part_id": "P-001"})
     assert refused["status"] == "error" and "P-002" in refused["error"]
     assert len(state.revisions) == n
+
+
+@pytest.mark.anyio
+async def test_update_part_changes_several_fields_in_one_revision() -> None:
+    state = seeded(SHELF)
+    n = len(state.revisions)
+    _, finished = await call(
+        state,
+        "update_part",
+        {
+            "part_id": "P-001",
+            "size_mm": [800, 18, 300],
+            "color": "#112233",
+            "name": "Top",
+        },
+    )
+    part = state.current_parts()[0]
+    assert (part.size_mm, part.color, part.name, part.material) == (
+        [800, 18, 300],
+        "#112233",
+        "Top",
+        "oak",
+    )
+    assert len(state.revisions) == n + 1 and finished["status"] != "error"
+    _, empty = await call(state, "update_part", {"part_id": "P-001"})
+    _, bad = await call(state, "update_part", {"part_id": "P-001", "kind": "cylinder"})
+    assert empty["status"] == bad["status"] == "error"
+    assert len(state.revisions) == n + 1

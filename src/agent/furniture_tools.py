@@ -45,6 +45,23 @@ class _Material(_PartId):
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
 
+class _Update(_PartId):
+    name: str | None = Field(default=None, min_length=1)
+    kind: Literal["box", "cylinder", "tapered_leg"] | None = None
+    size_mm: Vec3 | None = None
+    position_mm: Vec3 | None = None
+    rotation_deg: Vec3 | None = None
+    material: str | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    taper_ratio: float | None = Field(default=None, ge=0.1, le=1.0)
+
+    @model_validator(mode="after")
+    def _something(self) -> "_Update":
+        if not self.model_dump(exclude={"part_id"}, exclude_none=True):
+            raise ValueError("give at least one field to change")
+        return self
+
+
 class _Duplicate(_PartId):
     count: int = Field(ge=1, le=20)
     offset_mm: Vec3
@@ -98,6 +115,11 @@ def _set_material(args: _Material, ctx: ToolContext) -> dict[str, Any]:
         {"color": args.color} if args.color else {}
     )
     return _edit(ctx, args.part_id, changes, f"Set material of {args.part_id}")
+
+
+def _update(args: _Update, ctx: ToolContext) -> dict[str, Any]:
+    changes = args.model_dump(exclude={"part_id"}, exclude_none=True)
+    return _edit(ctx, args.part_id, changes, f"Update {args.part_id}")
 
 
 def _duplicate(args: _Duplicate, ctx: ToolContext) -> dict[str, Any]:
@@ -163,6 +185,14 @@ def furniture_tools() -> list[Tool]:
             "Set a part's material and optionally its #rrggbb colour.",
             _Material,
             _set_material,
+        ),
+        Tool(
+            "update_part",
+            "Change any fields of an existing part in one call (name, kind, size_mm, position_mm, "
+            "rotation_deg, material, color, taper_ratio); omitted fields stay. Use it instead of "
+            "remove_part + add_part: the id, joints and lock are kept.",
+            _Update,
+            _update,
         ),
         Tool(
             "duplicate_part",
