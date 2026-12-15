@@ -2,6 +2,7 @@ import httpx
 from fastapi import FastAPI
 
 from src.agent.questions import QuestionBroker
+from src.api.assembly_routes import make_assembly_router
 from src.api.geometry_routes import make_geometry_router
 from src.api.manager import RunManager
 from src.api.parts_routes import make_parts_router
@@ -40,6 +41,7 @@ def create_app(
     app.state.manager.recover_interrupted()
     app.include_router(router, prefix="/api")
     app.include_router(make_geometry_router(app.state.store, kernel), prefix="/api")
+    app.include_router(make_assembly_router(app.state.store, kernel), prefix="/api")
     app.include_router(make_verification_router(app.state.store), prefix="/api")
     app.include_router(make_requirements_router(app.state.store), prefix="/api")
     app.include_router(make_preferences_router(app.state.store), prefix="/api")

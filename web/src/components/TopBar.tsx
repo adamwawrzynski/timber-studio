@@ -11,11 +11,13 @@ import "./TopBar.css";
 
 const TABS = [
   { id: "design", label: "topbar.tab.design", available: true },
-  { id: "assembly", label: "topbar.tab.assembly", available: false },
+  { id: "assembly", label: "topbar.tab.assembly", available: true },
   { id: "analysis", label: "topbar.tab.analysis", available: false },
 ] as const;
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+export type TabId = (typeof TABS)[number]["id"];
 
 export interface ProjectActions {
   id: string;
@@ -41,6 +43,8 @@ export function TopBar({
   revisions,
   menuItems,
   exporter,
+  tab: current = "design",
+  onTab,
 }: {
   projectName: string | null;
   revisionNumber: number | null;
@@ -53,6 +57,9 @@ export function TopBar({
   menuItems?: MenuItem[];
   /** The Export control (rendered next to the menu). */
   exporter?: ReactNode;
+  /** The selected view; Analysis is not selectable yet. */
+  tab?: TabId;
+  onTab?: (tab: TabId) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState("");
@@ -75,10 +82,11 @@ export function TopBar({
             key={tab.id}
             type="button"
             role="tab"
-            aria-selected={tab.available}
+            aria-selected={tab.id === current}
             aria-disabled={!tab.available}
             title={tab.available ? undefined : t("topbar.tab.unavailable")}
             className="topbar__tab"
+            onClick={tab.available ? () => onTab?.(tab.id) : undefined}
           >
             {t(tab.label)}
           </button>

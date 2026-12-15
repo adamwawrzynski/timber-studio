@@ -185,6 +185,25 @@ export interface RevisionVerification {
   stale: boolean;
 }
 
+export interface AssemblyStep {
+  index: number;
+  part_id: string;
+  /** Unit vector of the part's motion into place; null for the first part. */
+  direction: Vec3 | null;
+  travel_mm: number | null;
+  status: "clear" | "blocked" | "inconclusive";
+  reason: string | null;
+  blocked_by: string | null;
+  samples: number | null;
+  joint_ids: string[];
+  tools: string[];
+}
+
+export interface Assembly {
+  revision_number: number;
+  steps: AssemblyStep[];
+}
+
 // ---- view-models shared by the state groups (see design.md "Run view-model") ----
 
 export interface StepView {

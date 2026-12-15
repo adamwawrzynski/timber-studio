@@ -11,3 +11,9 @@ export function explodeOffsets(parts: Part[], factor: number): Record<string, Ve
     parts.map((p) => [p.id, p.position_mm.map((v, i) => (v - centre[i]!) * factor + 0) as Vec3]), // "+ 0" turns -0 into 0
   );
 }
+
+/** `base` plus `extra` per part id (absent entries add nothing). */
+export function addOffsets(base: Record<string, Vec3>, extra?: Record<string, Vec3>): Record<string, Vec3> {
+  if (!extra) return base;
+  return Object.fromEntries(Object.entries(base).map(([id, o]) => [id, o.map((v, i) => v + (extra[id]?.[i] ?? 0)) as Vec3]));
+}

@@ -211,8 +211,8 @@ Per v2 reference these are later milestones; tabs stay disabled until each is bu
 - [ ] Tab switching preserves each thread's scroll and draft
 
 ### 9.2 Assembly
-- [ ] Assembly-sequence model + deterministic motion/collision check (kernel); INCONCLUSIVE wording "not proven within the supported motion model"
-- [ ] Step scrubber with per-step status (play / prev / next), step card (what moves, tools, what was actually proven); steps jump under reduced motion
+- [x] Assembly-sequence model + deterministic motion/collision check (kernel); INCONCLUSIVE wording "not proven within the supported motion model"
+- [x] Step scrubber with per-step status (play / prev / next), step card (what moves, tools, what was actually proven); steps jump under reduced motion _(add-assembly-tab: plan derived on read, straight-line slide along one axis, shared chat; no agent tool or gate check yet; boxes-only viewport while the tab is open)_
 
 ### 9.3 Analysis
 - [ ] Simplified beam/deflection solver tool; result painted on the part with a single-hue legend; results card
