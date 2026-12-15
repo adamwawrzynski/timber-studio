@@ -3,14 +3,14 @@
 - Scope: `web/src/menu/**`, `TopBar.tsx`, the menu/export wiring in `App.tsx`, i18n keys `menu.*`, `export.*`. Not: History panel, Trace, Inspector. Items for those are added by their changes via the handler list.
 
 ## 1. Menu
-- [ ] 1.1 Tests (RED) `[WEB-FRONTEND-160.S1-S3]`; `menu/MoreMenu.tsx` (items as data `{id,label,onSelect}`), `menu.css`
-- [ ] 1.2 Tests (RED) `[WEB-FRONTEND-161.S1-S2]`; keyboard + outside press
-- [ ] 1.3 `TopBar` slot; `App.tsx` builds items for Requirements, References, Parts list, Shortcuts (existing help overlay toggle), Settings; Trace/Inspector/Compare left for sibling changes
+- [x] 1.1 Tests (RED) `[WEB-FRONTEND-160.S1-S3]`; `menu/MoreMenu.tsx` (items as data `{id,label,onSelect}`), `menu.css`
+- [x] 1.2 Tests (RED) `[WEB-FRONTEND-161.S1-S2]`; keyboard + outside press
+- [x] 1.3 `TopBar` slot; `App.tsx` builds items for Requirements, References, Parts list, Shortcuts (existing help overlay toggle), Settings; Trace/Inspector/Compare left for sibling changes
 
 ## 2. Export
-- [ ] 2.1 Tests (RED) `[WEB-FRONTEND-162.S1-S2]`; `menu/ExportButton.tsx` using the existing model URL helper
-- [ ] 2.2 Tests (RED) `[WEB-FRONTEND-163.S1-S2]`; concept note and file name from `useVerification`
+- [x] 2.1 Tests (RED) `[WEB-FRONTEND-162.S1-S2]`; `menu/ExportButton.tsx` using the existing model URL helper
+- [x] 2.2 Tests (RED) `[WEB-FRONTEND-163.S1-S2]`; concept note and file name from `useVerification`
 
 ## 3. Verify
-- [ ] 3.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-menu-and-export`
+- [x] 3.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-menu-and-export`
 - [ ] 3.2 Tick 4.1 (menu items for unbuilt views are hidden, so the item boxes are completed by the sibling changes) in `docs/design/implementation-plan.md`

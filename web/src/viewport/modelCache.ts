@@ -3,6 +3,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 type FetchFn = (url: string) => Promise<Response>;
 
+export const modelUrl = (projectId: string, number: number) => `/api/projects/${projectId}/revisions/${number}/model.glb`;
+
 // A revision's GLB is immutable, so a parsed scene is kept per (project, revision number). Failures are dropped.
 const cache = new Map<string, Promise<Group | null>>();
 
@@ -14,7 +16,7 @@ function parse(buffer: ArrayBuffer): Promise<Group> {
 
 async function fetchModel(projectId: string, number: number, fetchFn: FetchFn): Promise<Group | null> {
   try {
-    const response = await fetchFn(`/api/projects/${projectId}/revisions/${number}/model.glb`);
+    const response = await fetchFn(modelUrl(projectId, number));
     if (!response.ok) return null; // 503 = no geometry kernel: the caller falls back to boxes
     return await parse(await response.arrayBuffer());
   } catch {

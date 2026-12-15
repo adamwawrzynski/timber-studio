@@ -2,6 +2,7 @@ import { TreePine } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import type { ProjectSummary, Revision, VerificationAnswer } from "../api/types";
 import { t } from "../i18n/t";
+import { MoreMenu, type MenuItem } from "../menu/MoreMenu";
 import { RevisionButton } from "../revisions/RevisionButton";
 import { RevisionPopover, type RevisionsApi } from "../revisions/RevisionPopover";
 import { ProjectMenu } from "./ProjectMenu";
@@ -38,6 +39,8 @@ export function TopBar({
   projects,
   actions,
   revisions,
+  menuItems,
+  exporter,
 }: {
   projectName: string | null;
   revisionNumber: number | null;
@@ -46,6 +49,10 @@ export function TopBar({
   /** Buttons that open panels (Requirements, References, Settings); the `⋯` menu will replace them. */
   actions?: ReactNode;
   revisions?: RevisionActions;
+  /** Entries of the `⋯` menu; the button is not rendered when there are none. */
+  menuItems?: MenuItem[];
+  /** The Export control (rendered next to the menu). */
+  exporter?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState("");
@@ -102,7 +109,13 @@ export function TopBar({
           )}
         </div>
       )}
-      {actions && <div className="topbar__actions">{actions}</div>}
+      {(actions || exporter || menuItems?.length) && (
+        <div className="topbar__actions">
+          {actions}
+          {exporter}
+          {menuItems && <MoreMenu items={menuItems} />}
+        </div>
+      )}
     </header>
   );
 }
