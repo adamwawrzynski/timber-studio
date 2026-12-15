@@ -26,6 +26,8 @@ Python 3.11 (`.python-version`), managed with `uv`.
 - `uv.lock`
 - OpenSpec (`openspec/`)
 
+The `web-tests` hook runs `pnpm --dir web test` (vitest) when files under `web/` or `openspec/` change.
+
 Once code exists, the hook pipeline is ruff (`--no-fix` lint, format check), pyrefly, a pytest run with `--cov-fail-under=30` (excluding e2e/integration/slow markers), and `uv lock --check`. A single test: `uv run pytest tests/path/test_x.py::test_name`.
 
 ## Intended architecture (from `docs/final-plan.md`)
