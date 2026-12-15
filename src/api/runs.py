@@ -1,18 +1,40 @@
 """Types shared by the run manager (backend) and the agent runner (see add-backend-api design.md)."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 from src.domain.events import AgentEvent
 from src.domain.models import Part, Revision
 
 
-@dataclass(frozen=True)
+@dataclass
 class Settings:
+    """The live settings object: shared (not copied) by the manager and the routes, mutated by /api/settings."""
+
     provider: Literal["scripted", "anthropic", "openai"] = "scripted"
     model: str = "scripted"
-    api_key: str | None = None
+    api_key: str | None = field(
+        default=None, repr=False
+    )  # construction input: the environment key of `provider`
+    max_iterations: int = 8
+    max_tool_calls: int = 20
+    autonomy: Literal["agentic", "ask"] = "agentic"
+    detail_level: Literal["basic", "advanced", "developer"] = "basic"
+    live_agent: bool = True
+    byok: bool = True
+    custom_code: bool = False
+    env_keys: dict[str, str] = field(default_factory=dict, repr=False)
+    memory_keys: dict[str, str] = field(
+        default_factory=dict, repr=False
+    )  # set through the API, never persisted
+    key_state: dict[str, str] = field(
+        default_factory=dict
+    )  # "invalid" | "verified" per provider
+
+    def __post_init__(self) -> None:
+        if self.api_key and self.provider != "scripted":
+            self.env_keys.setdefault(self.provider, self.api_key)
 
 
 class ProjectHandle(Protocol):

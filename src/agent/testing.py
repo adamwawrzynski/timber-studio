@@ -3,12 +3,12 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from src.agent.ports import NewPart, PartNotFound
+from src.agent.parts_ops import PartMutations
 from src.domain.events import EVENT_PAYLOADS
 from src.domain.models import Part, Revision
 
 
-class InMemoryProjectState:
+class InMemoryProjectState(PartMutations):
     def __init__(self) -> None:
         self.parts: list[Part] = []
         self.revisions: list[Revision] = []
@@ -20,7 +20,16 @@ class InMemoryProjectState:
     def current_revision(self) -> Revision | None:
         return self.revisions[-1] if self.revisions else None
 
-    def _commit(self, run_id: str, summary: str) -> Revision:
+    def _new_part_id(self) -> str:
+        part_id = f"P-{self._next_part:03d}"
+        self._next_part += 1
+        return part_id
+
+    def _commit(
+        self, run_id: str, summary: str, parts: list[Part] | None = None
+    ) -> Revision:
+        if parts is not None:
+            self.parts = list(parts)
         number = len(self.revisions) + 1
         rev = Revision(
             id=f"rev-{number}",
@@ -32,20 +41,6 @@ class InMemoryProjectState:
         )
         self.revisions.append(rev)
         return rev
-
-    def add_part(
-        self, spec: NewPart, *, run_id: str, summary: str
-    ) -> tuple[Part, Revision]:
-        part = Part(id=f"P-{self._next_part:03d}", kind="box", **spec.model_dump())
-        self._next_part += 1
-        self.parts.append(part)
-        return part, self._commit(run_id, summary)
-
-    def remove_part(self, part_id: str, *, run_id: str, summary: str) -> Revision:
-        if not any(p.id == part_id for p in self.parts):
-            raise PartNotFound(part_id)
-        self.parts = [p for p in self.parts if p.id != part_id]
-        return self._commit(run_id, summary)
 
 
 class EventRecorder:

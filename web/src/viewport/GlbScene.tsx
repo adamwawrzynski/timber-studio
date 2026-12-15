@@ -1,6 +1,7 @@
 import { Edges } from "@react-three/drei";
 import { useEffect, useMemo, useState } from "react";
-import type { Material, Mesh, Object3D } from "three";
+import { Box3, type Material, type Mesh, type Object3D } from "three";
+import { LockMark } from "./LockMark";
 import { cloneModel } from "./modelCache";
 import { sceneTheme } from "./sceneTheme";
 import { pointOf, type SceneToolProps } from "./sceneProps";
@@ -13,7 +14,15 @@ interface Props extends SceneToolProps {
   onClear: () => void;
   opacity?: number;
   interactive?: boolean;
+  /** Parts drawn with the lock mark (dashed outline + padlock). */
+  lockedIds?: ReadonlySet<string>;
 }
+
+/** Padlock spot in the node's local space: above the top-centre of its vertices (which are world-space in the GLB). */
+const padlockAbove = (node: Object3D): [number, number, number] => {
+  const box = new Box3().setFromObject(node);
+  return [(box.min.x + box.max.x) / 2, box.max.y + 0.04, (box.min.z + box.max.z) / 2];
+};
 
 const materialsOf = (node: Object3D): Material[] => {
   const found: Material[] = [];
@@ -25,9 +34,11 @@ const materialsOf = (node: Object3D): Material[] => {
 };
 
 /** The revision's GLB: one node per part (node name = part id), same selection and outline rules as the boxes. */
-export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, interactive = true, offsetsMm, hiddenIds, wireframe, onSurfacePoint, onFocusPart }: Props) {
+export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, interactive = true, offsetsMm, hiddenIds, wireframe, onSurfacePoint, onFocusPart, lockedIds }: Props) {
   // Primitives re-parent their object, so the node list is captured once per cloned scene.
   const nodes = useMemo(() => [...cloneModel(model).children], [model]);
+  // Measured once per cloned scene, before any explode offset moves a node.
+  const padlocks = useMemo(() => new Map(nodes.map((n) => [n.name, padlockAbove(n)] as const)), [nodes]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,6 +91,7 @@ export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, in
           }
           onPointerOut={interactive ? () => setHoveredId((id) => (id === node.name ? null : id)) : undefined}
         >
+          {lockedIds?.has(node.name) && <LockMark padlockAt={padlocks.get(node.name)!} />}
           {node.name === selectedId ? (
             <Edges color={sceneTheme.selection} lineWidth={3} />
           ) : (

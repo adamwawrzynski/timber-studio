@@ -123,3 +123,33 @@ async def test_demo_without_a_gate_is_unchanged() -> None:
     assert types.count("assistant.message") == 4
     finished = [p for t, p in emit.events if t == "run.finished"]
     assert finished[-1]["usage"]["iterations"] == 4
+
+
+@pytest.mark.requirement("AGENT-LOOP-083.S1")
+@pytest.mark.anyio
+async def test_default_app_offers_the_new_tools_and_the_answer_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env(monkeypatch, tmp_path, verify="off")
+    seen: list[str] = []
+    provider = ScriptedProvider.plant_stand()
+    complete = provider.complete
+
+    async def spying(messages: Any, tool_specs: Any, on_text: Any = None) -> Any:
+        seen.extend(spec.name for spec in tool_specs)
+        return await complete(messages, tool_specs, on_text)
+
+    provider.complete = spying  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        ScriptedProvider, "plant_stand", classmethod(lambda cls: provider)
+    )
+    async with client_for(create_default_app()) as client:
+        await _run_demo(client)
+        answer = await client.post("/api/runs/nope/answer", json={"answer": "x"})
+    expected = {
+        "move_part", "resize_part", "rename_part", "set_material", "duplicate_part",
+        "add_joint", "ask_user", "add_part", "remove_part", "get_project_summary",
+        "verify_design",
+    }  # fmt: skip
+    assert expected <= set(seen)
+    assert answer.status_code == 404

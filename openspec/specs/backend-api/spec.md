@@ -4,14 +4,14 @@
 TBD - created by archiving change add-backend-api. Update Purpose after archive.
 ## Requirements
 ### Requirement: BACKEND-API-001 — Domain schemas validate project data and agent events
-The system SHALL define Pydantic schemas `Part`, `Revision`, `Project`, `Message` and `AgentEvent` in `src/domain/` exactly as specified in `docs/design/event-contract.md`. `Part` SHALL accept only `kind = "box"`, positive `size_mm` of exactly three numbers, three-number `position_mm` and `rotation_deg` (default `[0, 0, 0]`), and a `#rrggbb` colour. `AgentEvent.payload` SHALL be validated against a typed payload model selected by `AgentEvent.type`; only the eight contract types (`run.started`, `assistant.delta`, `assistant.message`, `step.started`, `step.finished`, `revision.created`, `decision.recorded`, `run.finished`) SHALL be accepted.
+The system SHALL define Pydantic schemas `Part`, `Revision`, `Project`, `Message` and `AgentEvent` in `src/domain/` exactly as specified in `docs/design/event-contract.md`. `Part` SHALL accept only `kind` in `box`, `cylinder` and `tapered_leg`, positive `size_mm` of exactly three numbers, three-number `position_mm` and `rotation_deg` (default `[0, 0, 0]`), a `#rrggbb` colour, `taper_ratio` (default `1`, between `0.1` and `1`, different from `1` only for `tapered_leg`), a `cylinder` whose `size_mm` x and z are equal, and `joints` (a list of `Joint`, default empty). `AgentEvent.payload` SHALL be validated against a typed payload model selected by `AgentEvent.type`; only the eight contract types (`run.started`, `assistant.delta`, `assistant.message`, `step.started`, `step.finished`, `revision.created`, `decision.recorded`, `run.finished`) SHALL be accepted.
 
 #### Scenario: BACKEND-API-001.S1 — Valid part is accepted with defaults
 - **WHEN** a `Part` is built from `id`, `name`, `kind="box"`, `size_mm`, `position_mm`, `material` and `color` without `rotation_deg`
 - **THEN** validation succeeds and `rotation_deg` equals `[0, 0, 0]`
 
 #### Scenario: BACKEND-API-001.S2 — Invalid part is rejected
-- **WHEN** a `Part` is built with a non-positive size, a `size_mm` of length other than 3, a colour not matching `#rrggbb`, or `kind` other than `"box"`
+- **WHEN** a `Part` is built with a non-positive size, a `size_mm` of length other than 3, a colour not matching `#rrggbb`, or `kind` other than `box`, `cylinder` or `tapered_leg`
 - **THEN** validation fails with a validation error
 
 #### Scenario: BACKEND-API-001.S3 — Event payload is validated per type
@@ -21,6 +21,10 @@ The system SHALL define Pydantic schemas `Part`, `Revision`, `Project`, `Message
 #### Scenario: BACKEND-API-001.S4 — Unknown type or malformed payload is rejected
 - **WHEN** an `AgentEvent` is built with a type outside the eight contract types, or with a payload missing a required field for its type (for example `step.finished` without `step_id`) or holding an invalid enum value (for example `status="done"`)
 - **THEN** validation fails with a validation error
+
+#### Scenario: BACKEND-API-001.S5 — Kinds, taper and joints validate
+- **WHEN** a `cylinder` with `size_mm [40, 300, 40]`, a `tapered_leg` with `taper_ratio 0.6` and a box with a `Joint` are built, and then a cylinder with `size_mm [40, 300, 30]`, a box with `taper_ratio 0.6`, a `tapered_leg` with `taper_ratio 0.05` and a joint with `width_mm 0`
+- **THEN** the first three validate and the other four fail with a validation error
 
 ### Requirement: BACKEND-API-002 — Events are persisted in an append-only log with gap-free sequence numbers
 The store SHALL persist every `AgentEvent` in an append-only table keyed by `(run_id, seq)`. `seq` SHALL start at 1 for each run and increase by exactly 1 per appended event, independently per run. The store SHALL validate an event (BACKEND-API-001) before storing it, and an invalid event SHALL NOT be stored and SHALL NOT consume a `seq`. Appending `run.finished` SHALL set the run's status to the finish status in the same transaction, and appending any event to a run that already has a `run.finished` event SHALL be rejected. The store SHALL list a run's events in `seq` order, optionally only those with `seq` greater than a given value.
@@ -73,7 +77,7 @@ The store SHALL persist projects, chat messages and revisions. Messages SHALL be
 - **THEN** fetching revision 1 still returns exactly its one part
 
 ### Requirement: BACKEND-API-004 — Health and configuration endpoints
-`GET /api/health` SHALL return `{"status": "ok"}`. `GET /api/config` SHALL return `{"provider", "has_key"}` taken from the app settings: `has_key` SHALL be true for the `scripted` provider, and for `anthropic` SHALL be true only when an API key is configured. The response SHALL NOT contain the key or any part of it.
+`GET /api/health` SHALL return `{"status": "ok"}`. `GET /api/config` SHALL return an object that contains at least `{"provider", "has_key"}` taken from the app settings (the remaining keys are defined by SETTINGS-004): `has_key` SHALL be true for the `scripted` provider, and for `anthropic` SHALL be true only when an API key is configured. The response SHALL NOT contain the key or any part of it.
 
 #### Scenario: BACKEND-API-004.S1 — Health check
 - **WHEN** a client requests `GET /api/health`
@@ -81,11 +85,11 @@ The store SHALL persist projects, chat messages and revisions. Messages SHALL be
 
 #### Scenario: BACKEND-API-004.S2 — Scripted provider config
 - **WHEN** the app is configured with provider `scripted` and a client requests `GET /api/config`
-- **THEN** the response is `{"provider": "scripted", "has_key": true}`
+- **THEN** the response contains `"provider": "scripted"` and `"has_key": true`
 
 #### Scenario: BACKEND-API-004.S3 — Anthropic without a key
 - **WHEN** the app is configured with provider `anthropic` and no key
-- **THEN** `GET /api/config` returns `{"provider": "anthropic", "has_key": false}`
+- **THEN** `GET /api/config` contains `"provider": "anthropic"` and `"has_key": false`
 
 #### Scenario: BACKEND-API-004.S4 — Anthropic with a key never leaks it
 - **WHEN** the app is configured with provider `anthropic` and the key `sk-test-secret`
@@ -347,3 +351,66 @@ project id, and SHALL NOT change any row (no orphan revision, no counter update)
 #### Scenario: BACKEND-API-100.S3 — Decision events replay in order
 - **WHEN** a run that recorded a `decision.recorded` is replayed over SSE
 - **THEN** the decision arrives between the surrounding events in the stored order with a gap-free `seq`
+
+### Requirement: BACKEND-API-040 — Restoring a revision creates a new revision and deletes nothing
+`POST /api/projects/{id}/revisions/{n}/restore` SHALL create a new revision whose `parts` are a copy of revision `n`'s parts, whose `number` is the project's highest number plus one, whose `run_id` is `null` and whose `summary` is `Restored from Rev.NN` (`NN` = `n` zero-padded to two digits), and answer 201 with that revision. Revision `n` and every other stored revision SHALL stay untouched; restoring SHALL never delete or rewrite a revision, including a revision whose verification failed. The endpoint SHALL answer 404 for an unknown project or revision and 409 while a run is active for the project, and in both cases create no revision.
+
+#### Scenario: BACKEND-API-040.S1 — Restore appends a copy and leaves the original untouched
+- **WHEN** a project has revisions 1 (two parts) and 2 (three parts) and revision 1 is restored
+- **THEN** the answer is 201 with revision 3 whose parts equal revision 1's parts and whose summary is `Restored from Rev.01`, `GET /revisions` lists three revisions, and revision 1 and 2 are byte-for-byte what they were
+
+#### Scenario: BACKEND-API-040.S2 — Restore never deletes
+- **WHEN** revision 1 is restored twice in a row after a failed-verification revision 2 exists
+- **THEN** revisions 1 to 4 all exist afterwards, revision 2 still has its parts, and the current revision is 4
+
+#### Scenario: BACKEND-API-040.S3 — Unknown targets and an active run create nothing
+- **WHEN** restore is requested for an unknown project, for revision 99, and for a project with a running run
+- **THEN** the answers are 404, 404 and 409, and the revision count is unchanged each time
+
+### Requirement: BACKEND-API-041 — Two revisions can be diffed by part
+`GET /api/projects/{id}/revisions/{a}/diff/{b}` SHALL answer `{from, to, added, removed, modified, requirements_preserved}` where `added` holds the ids of parts present in `b` but not in `a`, `removed` the ids present in `a` but not in `b` (both sorted), and `modified` one `{part_id, fields}` per part present in both whose stored data differs, with `fields` the sorted names of the differing `Part` fields. `requirements_preserved` SHALL be `null` until requirements exist. Swapping `a` and `b` SHALL swap `added` and `removed` and keep `modified`. Diffing a revision with itself gives three empty lists. An unknown project or revision SHALL answer 404.
+
+#### Scenario: BACKEND-API-041.S1 — Added, removed and modified parts
+- **WHEN** revision 1 holds `P-001`, `P-002` and revision 2 holds `P-002` (moved), `P-003`
+- **THEN** the diff from 1 to 2 is `added ["P-003"]`, `removed ["P-001"]`, `modified [{part_id: "P-002", fields: ["position_mm"]}]` and `requirements_preserved` is `null`
+
+#### Scenario: BACKEND-API-041.S2 — The diff is symmetric in added and removed
+- **WHEN** the diff is requested from 2 to 1 and from 1 to 1
+- **THEN** the first has `added ["P-001"]`, `removed ["P-003"]` and the same `modified`, and the second has empty `added`, `removed` and `modified`
+
+#### Scenario: BACKEND-API-041.S3 — Unknown targets are 404
+- **WHEN** the diff is requested for an unknown project, and for a known project with an unknown revision on either side
+- **THEN** each answer is 404
+
+### Requirement: BACKEND-API-043 — Locking a part is a project change
+`POST /api/projects/{id}/parts/{part_id}/lock` with `{"locked": true|false}` SHALL create a new revision whose parts equal the current revision's parts except that part `part_id` has `locked` set to the requested value, with the summary `Lock P-003` or `Unlock P-003` and `run_id` null, and answer 200 with that revision. When the part already has the requested state, no revision SHALL be created and the current revision SHALL be answered. An unknown project, project without a revision or part SHALL answer 404 and a project with an active run 409; neither creates a revision.
+
+#### Scenario: BACKEND-API-043.S1 — Locking creates a revision with the flag set
+- **WHEN** part `P-002` of the current revision 1 is locked and then unlocked
+- **THEN** the first answer is revision 2 with `P-002.locked` true and every other field and part equal to revision 1, the second is revision 3 with `locked` false, and revisions 1 and 2 are unchanged
+
+#### Scenario: BACKEND-API-043.S2 — Asking for the current state changes nothing
+- **WHEN** an unlocked part is "unlocked" and a locked part is "locked"
+- **THEN** both answers are the current revision and the revision count is unchanged
+
+#### Scenario: BACKEND-API-043.S3 — Unknown targets and an active run
+- **WHEN** the lock is requested for an unknown project, for a project without revisions, for an unknown part, and for a project with a running run
+- **THEN** the answers are 404, 404, 404 and 409 and no revision is created
+
+### Requirement: BACKEND-API-044 — The locked flag is part of the stored part
+`Part` SHALL have `locked: bool` defaulting to `false`; a revision stored before the field existed SHALL read back with `locked` false; the flag SHALL survive the store round trip and be part of `GET /revisions/{n}` bodies.
+
+#### Scenario: BACKEND-API-044.S1 — Old rows default to unlocked, new rows keep the flag
+- **WHEN** a stored revision row whose `parts_json` has no `locked` key is read, and a revision with a locked part is stored and read
+- **THEN** the first part has `locked` false and the second `locked` true
+
+### Requirement: BACKEND-API-045 — A waiting question is answered over HTTP
+`POST /api/runs/{run_id}/answer` with `{"answer": "<non-blank text, at most 2000 characters>"}` SHALL deliver the text to the question the run is waiting on (`ask_user`) and answer 202. An unknown run SHALL answer 404 and a run that is not waiting for an answer 409; a blank or longer answer SHALL answer 422. The endpoint SHALL exist only when the app was composed with a question broker; the stored events SHALL contain the answer only as the output of the `ask_user` step.
+
+#### Scenario: BACKEND-API-045.S1 — The answer reaches the waiting question
+- **WHEN** a run waits on a question and the answer "oak" is posted
+- **THEN** the answer is 202 and the waiting call returns "oak"
+
+#### Scenario: BACKEND-API-045.S2 — Nothing waits, unknown run, bad body
+- **WHEN** an answer is posted to a run that waits for nothing, to an unknown run id, and with a blank answer
+- **THEN** the answers are 409, 404 and 422

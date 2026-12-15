@@ -1,3 +1,7 @@
+import { requirementsEn } from "../requirements/strings";
+import { referencesEn } from "../references/strings";
+import { settingsEn } from "../settings/strings";
+
 // Flat message catalog (English). Add keys here; never hard-code user-visible text in components.
 export const en: Record<string, string> = {
   "app.title": "Timber Studio",
@@ -187,4 +191,53 @@ export const en: Record<string, string> = {
   "error.network": "Could not reach the server. Check the connection and try again.",
   "error.revision": "Could not load the latest revision.",
   "error.generic": "Something went wrong.",
+
+  "revisions.checks": "{passed} of {total} checks",
+  "revisions.button": "Revision and checks",
+  "revisions.title": "Checks and revisions",
+  "revisions.checksTitle": "Checks",
+  "revisions.listTitle": "Revisions",
+  "revisions.noReport": "This design has not been verified.",
+  "revisions.loading": "Loading revisions…",
+  "revisions.error": "Could not load the revisions.",
+  "revisions.retry": "Retry",
+  "revisions.parts": "{n} parts",
+  "revisions.current": "Current",
+  "revisions.compare": "Compare",
+  "revisions.compareLabel": "Compare Rev.{n} with the current revision",
+  "revisions.restore": "Restore",
+  "revisions.restoreLabel": "Restore Rev.{n} as a new revision",
+  "revisions.history": "Open full history",
+  "revisions.restored": "Restored from Rev.{from} as Rev.{to}",
+  "revisions.restoreError": "Could not restore the revision.",
+  "revisions.compare.loading": "Comparing…",
+  "revisions.compare.error": "Could not compare the revisions.",
+  "revisions.diff.added": "{n} added",
+  "revisions.diff.removed": "{n} removed",
+  "revisions.diff.modified": "{n} modified",
+  "revisions.diff.same": "No differences from the current revision.",
+
+  "parts.title": "Parts",
+  "parts.list": "Parts of the design",
+  "parts.hide": "Hide {name}",
+  "parts.lock": "Lock {name}",
+  "parts.locked": "Locked",
+  "parts.noIssues": "No issues found",
+  "parts.lockError": "Could not change the lock.",
+  "parts.close": "Close parts list",
+  "selection.unlock": "Unlock",
+  "selection.locked": "Locked",
+  "lockSuggestion.label": "Lock suggestion",
+  "lockSuggestion.text": "Lock {ids}?",
+  "lockSuggestion.lock": "Lock",
+  "lockSuggestion.no": "No",
+
+  "ask.announce": "The agent has a question.",
+  "ask.freeText": "Your answer",
+  "ask.send": "Send answer",
+  "ask.sent": "Answer sent.",
+  "ask.error": "Could not send the answer.",
 };
+
+// Feature catalogs live next to their features (web/src/<feature>/strings.ts) and are merged here.
+Object.assign(en, requirementsEn, referencesEn, settingsEn);

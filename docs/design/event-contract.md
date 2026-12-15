@@ -147,3 +147,40 @@ Additive; supersedes "`phase` is a free string; this slice's loop uses `null`" a
 - New event `decision.recorded { decision_id: "dec-<n>", text }`: the model's own text of a turn that also calls tools, stored once per turn and emitted before that turn's first `step.started`. Never regenerated; a turn without text records none.
 - `step.finished.revision_id: string | null` (default `null`): the revision the step created (mutating tool; same id as the following `revision.created`) or checked (completion gate).
 - Event types are now eight: the seven above plus `decision.recorded`. Web: `RunView.decisions`, `StepView.{decisionId, revisionId}`; the run card groups by `phase` and falls back (`check` -> verify, else design) when it is null.
+
+## M2 additions: requirements, references, settings (changes `add-requirements`, `add-references`, `add-settings-byok`)
+
+No event type and no existing schema changes. New HTTP surface (prefix `/api`) and entities:
+
+- **Requirements** (`REQUIREMENTS-001..006`): `Requirement { id: "REQ-001", text, priority: "must"|"should"|"could", source: "user"|"inferred"|"reference", status: "confirmed"|"proposed", created_at, updated_at }`, served with `changed_since_revision: bool`.
+  `GET|POST /projects/{id}/requirements`, `PATCH|DELETE /projects/{id}/requirements/{REQ}`, `POST .../{REQ}/confirm`. Agent tools `add_requirement`, `update_requirement`, `get_requirements` (they create no revision). `CheckResult.requirement_ids: [REQ-xxx]` (default `[]`):
+  `GET /projects/{id}/verification` returns a check as `STALE` (message names the id; verdict recomputed) when a requirement it depends on was edited or removed after the check ran. Stored events are never rewritten.
+- **References** (`REFERENCES-001..008`): `Reference { id: "REF-001", kind: "url"|"image", url, filename, media_type, use_for: "style"|"dimensions"|"material"|"other", status: "fetched"|"blocked"|"failed", blocked_reason, untrusted: true, facts: [{label,value}], interpretation: {text, confidence 0..1}|null, created_at }`.
+  Facts are written by the harness only, the interpretation by the agent tool only. `GET|POST /projects/{id}/references` (`{url, use_for}`; a refused link is stored as `blocked` with a reason), `POST .../references/image` (`{filename, media_type, data_base64, use_for}`, 5 MiB, PNG/JPEG/WebP), `GET|DELETE .../references/{REF}`, `GET .../references/{REF}/image`.
+  Fetch rules: http/https, ports 80/443, every resolved address public, connection pinned to the validated address, ≤3 redirects each re-validated, 10 s, 1 MiB, text/html|text/plain|PNG|JPEG|WebP. Agent tools `list_references`, `get_reference` (content quoted between `<<<UNTRUSTED_REFERENCE_DATA` / `UNTRUSTED_REFERENCE_DATA>>>`; images as an opaque `image_token`), `set_reference_interpretation`.
+- **Settings** (`SETTINGS-001..009`): `GET|PATCH /settings`, `PUT|DELETE /settings/keys/{provider}` (key kept in process memory only), `POST /settings/test`, `GET /settings/models`, `POST /settings/budget/raise`, `POST /projects/{id}/approvals`.
+  `GET /config` is now a superset: `{ provider, has_key, model, key_storage: "memory"|"environment"|null, autonomy, limits: {max_iterations, max_tool_calls}, capabilities: {live_agent, byok, custom_code} }`.
+  Environment: `TIMBER_LIVE_AGENT` (on), `TIMBER_BYOK` (on), `TIMBER_CUSTOM_CODE` (off). Autonomy `ask` makes mutating tools fail with `approval_required:` until the user approves one run.
+
+## M3 additions: revisions, locks, furniture tools, question card (specs `add-revision-history-api`, `add-revision-popover`, `add-part-lock`, `add-furniture-tools`)
+
+No event type and no event schema change. New HTTP endpoints (prefix `/api`):
+
+| Method + path | Behaviour |
+|---|---|
+| `POST /projects/{id}/revisions/{n}/restore` | 201 `Revision`: a **new** revision copying revision `n`'s parts, `run_id` null, `summary = "Restored from Rev.NN"`; nothing is deleted or rewritten; 404 unknown, 409 while a run is active |
+| `GET /projects/{id}/revisions/{a}/diff/{b}` | `{ from, to, added: [part_id], removed: [part_id], modified: [{ part_id, fields: [str] }], requirements_preserved: null }` (the count is filled when requirements exist, Phase 5.2); added/removed swap when `a` and `b` swap |
+| `GET /projects/{id}/revisions/{n}/verification` | `{ revision_number, report: VerificationReport\|null, stale: false }`: the newest valid `verify_design` output bound to revision `n`; `null` for a never-verified revision (for example a restored one) |
+| `POST /projects/{id}/parts/{part_id}/lock` `{ locked: bool }` | 200 `Revision`: a new revision (`Lock P-003` / `Unlock P-003`) with the flag flipped, or the current revision when nothing changes; 404 unknown project/part, 409 while a run is active |
+| `POST /runs/{run_id}/answer` `{ answer }` | 202; delivers the answer (1 to 2000 characters) to the `ask_user` question the run waits on; 404 unknown run, 409 nothing waits, 422 blank/too long |
+
+Domain additions (`Part`): `locked: bool = false` (user-set; the harness raises `PartLocked` for any agent mutation, which reaches the model as a tool error and creates no revision),
+`kind: "box"|"cylinder"|"tapered_leg"` (cylinder: axis y, `size_mm = [d, h, d]`; tapered leg narrows towards the floor), `taper_ratio: 0.1..1 = 1` (tapered_leg only), `joints: [Joint]`.
+`Joint { id: "J-001", kind: "tenon"|"dowel"|"screw", role: "tenon"|"mortise"|"hole", with_part, position_mm, axis: "x"|"y"|"z", width_mm, thickness_mm|null, length_mm }` is stored on **both** joined parts (same id).
+Older stored revisions without these fields read back with the defaults.
+
+Agent tools added: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part`, `add_joint`, `ask_user`. Each successful mutating call creates exactly one revision.
+`ask_user` has no dedicated event: its step has `kind: "ask"` (name `ask_user`) and carries `input { question, options[] }` while it runs and `output { answer }` when finished; the web shows a question card while that step is `running`.
+
+Verification report: checks are now `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity` (required), `external_dimensions` (required only when `VerifyConfig.dimension_targets` is set,
+otherwise `NOT_EVALUATED`), `stock_fit` (WARNING at most), `tool_access` (WARNING at most), `structural_analysis` (`NOT_EVALUATED`). `joint_fit` no longer exists.

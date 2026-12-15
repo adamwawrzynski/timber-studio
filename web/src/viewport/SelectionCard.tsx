@@ -1,4 +1,4 @@
-import { Layers, Lock, X } from "lucide-react";
+import { Layers, Lock, LockOpen, X } from "lucide-react";
 import type { Part } from "../api/types";
 import { t } from "../i18n/t";
 
@@ -8,11 +8,11 @@ interface Props {
   onAsk?: () => void;
   isolated?: boolean;
   onIsolate?: () => void;
-  /** Rendered only when the app can lock parts (Phase 5.1 supplies it). */
-  lock?: { locked: boolean; onToggle: () => void };
+  /** Lock / Unlock; the button is hidden when absent. Receives the wanted state. */
+  onToggleLock?: (locked: boolean) => void;
 }
 
-export function SelectionCard({ part, onClear, onAsk, isolated = false, onIsolate, lock }: Props) {
+export function SelectionCard({ part, onClear, onAsk, isolated = false, onIsolate, onToggleLock }: Props) {
   const [x, y, z] = part.size_mm;
   return (
     <div className="selection-card">
@@ -23,6 +23,12 @@ export function SelectionCard({ part, onClear, onAsk, isolated = false, onIsolat
         </button>
       </div>
       <code className="selection-card__id">{part.id}</code>
+      {part.locked && (
+        <span className="selection-card__locked">
+          <Lock size={16} aria-hidden={true} />
+          {t("selection.locked")}
+        </span>
+      )}
       <dl className="selection-card__meta">
         <dt>{t("selection.material")}</dt>
         <dd>{part.material}</dd>
@@ -34,7 +40,7 @@ export function SelectionCard({ part, onClear, onAsk, isolated = false, onIsolat
           {t("selection.askAbout")}
         </button>
       )}
-      {(onIsolate || lock) && (
+      {(onIsolate || onToggleLock) && (
         <div className="selection-card__actions">
           {onIsolate && (
             <button type="button" className="selection-card__ask" aria-pressed={isolated} onClick={onIsolate}>
@@ -42,10 +48,10 @@ export function SelectionCard({ part, onClear, onAsk, isolated = false, onIsolat
               {t("selection.isolate")}
             </button>
           )}
-          {lock && (
-            <button type="button" className="selection-card__ask" aria-pressed={lock.locked} onClick={lock.onToggle}>
-              <Lock size={16} aria-hidden={true} />
-              {t("selection.lock")}
+          {onToggleLock && (
+            <button type="button" className="selection-card__ask" onClick={() => onToggleLock(!part.locked)}>
+              {part.locked ? <LockOpen size={16} aria-hidden={true} /> : <Lock size={16} aria-hidden={true} />}
+              {part.locked ? t("selection.unlock") : t("selection.lock")}
             </button>
           )}
         </div>

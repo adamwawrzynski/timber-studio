@@ -90,16 +90,16 @@ Spec: `v2-ui-reference.md` "Main view layout (17)".
 ## Phase 3 — Revisions, checks popover, History and Compare (screens 23, 25)
 
 ### 3.1 Backend
-- [ ] `POST /projects/{id}/revisions/{n}/restore` → creates a **new** revision copying the parts of `n`, `summary = "Restored from Rev.NN"`, emits an event (or a store-level record) so history shows why
-- [ ] `GET /projects/{id}/revisions/{a}/diff/{b}` → `{ added: [part_id], removed: [part_id], modified: [{part_id, fields}] , requirements_preserved }` (requirements count filled in Phase 5)
-- [ ] Verification report per revision (not only latest) via `GET /projects/{id}/revisions/{n}/verification`, derived from stored events
-- [ ] A failed revision stays in history; add tests that restore never deletes
+- [x] `POST /projects/{id}/revisions/{n}/restore` → creates a **new** revision copying the parts of `n`, `summary = "Restored from Rev.NN"`, emits an event (or a store-level record) so history shows why
+- [x] `GET /projects/{id}/revisions/{a}/diff/{b}` → `{ added: [part_id], removed: [part_id], modified: [{part_id, fields}] , requirements_preserved }` (requirements count filled in Phase 5)
+- [x] Verification report per revision (not only latest) via `GET /projects/{id}/revisions/{n}/verification`, derived from stored events
+- [x] A failed revision stays in history; add tests that restore never deletes
 - **Acceptance:** restore → revision count +1, original untouched; diff is symmetric in added/removed.
 
 ### 3.2 Revision / checks popover (23)
-- [ ] Turn the top-bar chip into the button `Rev.06 ✓ 3 of 4 checks` (shape icon + label + count)
-- [ ] Popover: checks list (six statuses), revisions list with **Compare** and **Restore**, "Open full history" link
-- [ ] Focus trap, `Esc` closes, returns focus to the button
+- [x] Turn the top-bar chip into the button `Rev.06 ✓ 3 of 4 checks` (shape icon + label + count)
+- [x] Popover: checks list (six statuses), revisions list with **Compare** and **Restore**, "Open full history" link _(the "Open full history" link renders only when `onOpenHistory` is supplied; wired in 3.3)_
+- [x] Focus trap, `Esc` closes, returns focus to the button
 - **Acceptance:** all six statuses visible with distinct shapes in a fixture-driven test.
 
 ### 3.3 History + Compare panel (25)
@@ -139,24 +139,24 @@ Spec: `v2-ui-reference.md` "Main view layout (17)".
 These introduce the persistent project entities from `final-plan.md`. Each needs backend model + tools + UI.
 
 ### 5.1 Parts list and Lock (26)
-- [ ] Parts panel (accessible equivalent of the 3D scene): keyboard navigation, visibility toggle, lock toggle, status, selection synchronised with 3D
-- [ ] `locked` flag on `Part` (domain schema + store migration); harness rejects tool mutations of locked parts with a clear tool error (harness-enforced, not prompt-enforced)
-- [ ] Lock rendering in viewport (padlock + dashed outline, `--lock`); composer suggestion "Lock shelf positions? [Lock] [No]" (Flow C)
+- [x] Parts panel (accessible equivalent of the 3D scene): keyboard navigation, visibility toggle, lock toggle, status, selection synchronised with 3D
+- [x] `locked` flag on `Part` (domain schema + store migration); harness rejects tool mutations of locked parts with a clear tool error (harness-enforced, not prompt-enforced)
+- [x] Lock rendering in viewport (padlock + dashed outline, `--lock`); composer suggestion "Lock shelf positions? [Lock] [No]" (Flow C) _(dashed outline + padlock not yet checked in a browser; lock suggestion detects English keep-phrases + `@P-xxx`)_
 - **Acceptance:** an agent call to move a locked part fails with a tool error and creates no revision.
 
 ### 5.2 Requirements (22)
-- [ ] Backend: `Requirement { id: "REQ-001", text, priority, source: user|inferred|reference, status: confirmed|proposed, created/updated }`, CRUD endpoints, store table
-- [ ] Agent tools: `add_requirement`, `update_requirement`; inferred requirements are created as `proposed`
-- [ ] Panel replaces the chat: priority, source, status; **Confirm / Remove** for inferred ones; edit text
-- [ ] Editing a requirement marks dependent checks `STALE` (needs check ↔ requirement dependency in `VerificationReport`) and records why the next revision was created
-- [ ] Requirement chips in chat after the first message (Flow A); toast "3 requirements preserved · 1 updated"
+- [x] Backend: `Requirement { id: "REQ-001", text, priority, source: user|inferred|reference, status: confirmed|proposed, created/updated }`, CRUD endpoints, store table
+- [x] Agent tools: `add_requirement`, `update_requirement`; inferred requirements are created as `proposed`
+- [x] Panel replaces the chat: priority, source, status; **Confirm / Remove** for inferred ones; edit text _(opened from top-bar buttons until the Phase 4 `⋯` menu exists)_
+- [x] Editing a requirement marks dependent checks `STALE` (needs check ↔ requirement dependency in `VerificationReport`) and records why the next revision was created _(done as a read-time hook in `GET /verification` via `CheckResult.requirement_ids`; no built-in check sets `requirement_ids` yet — the Phase 6 dimension/requirement check must; the "why" of the next revision is carried by the prompt rule to name `REQ-xxx` ids in the revision summary and `changed_since_revision`)_
+- [x] Requirement chips in chat after the first message (Flow A); toast "3 requirements preserved · 1 updated"
 - **Acceptance:** edit REQ → report becomes stale with the requirement ID in the reason; unrelated checks stay PASS.
 
 ### 5.3 References (24)
-- [ ] Backend: `Reference` entity (url or uploaded image, "use for" tag), stored **facts** separate from the agent's **interpretation** (with confidence)
-- [ ] URL fetch with SSRF protection (block private ranges, redirects re-validated), size/type limits, timeout; content stored and marked untrusted; prompt-injection handling (content passed to the model as quoted data)
-- [ ] Image upload (size/type limits) and vision input for providers that support it
-- [ ] Panel replaces the chat: facts vs interpretation, confidence, blocked link shows reason + alternative (screenshot)
+- [x] Backend: `Reference` entity (url or uploaded image, "use for" tag), stored **facts** separate from the agent's **interpretation** (with confidence)
+- [x] URL fetch with SSRF protection (block private ranges, redirects re-validated), size/type limits, timeout; content stored and marked untrusted; prompt-injection handling (content passed to the model as quoted data)
+- [x] Image upload (size/type limits) and vision input for providers that support it
+- [x] Panel replaces the chat: facts vs interpretation, confidence, blocked link shows reason + alternative (screenshot)
 - **Acceptance:** requests to `127.0.0.1`, `169.254.169.254`, `file://` and a redirect to a private IP are refused with a user-visible reason.
 
 ---
@@ -165,11 +165,11 @@ These introduce the persistent project entities from `final-plan.md`. Each needs
 
 The UI is only as honest as what the agent can build and check. The agent still only has box primitives.
 
-- [ ] Furniture-oriented tools on top of the kernel: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part` (pattern), `add_joint` (tenon/mortise, dowel, screw as semantic joints; geometry from kernel)
-- [ ] Part kinds beyond `box` (cylinder, tapered leg) through the kernel; GLB and viewport support
-- [ ] New deterministic checks replacing `NOT_EVALUATED`: tool-access (hand-tool buildability), joint validity, dimension/requirement conformance, stock-size fit
+- [x] Furniture-oriented tools on top of the kernel: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part` (pattern), `add_joint` (tenon/mortise, dowel, screw as semantic joints; geometry from kernel)
+- [x] Part kinds beyond `box` (cylinder, tapered leg) through the kernel; GLB and viewport support
+- [x] New deterministic checks replacing `NOT_EVALUATED`: tool-access (hand-tool buildability), joint validity, dimension/requirement conformance, stock-size fit _(dimension conformance evaluates `VerifyConfig.dimension_targets`; stays `NOT_EVALUATED` until Requirements exist, M2)_
 - [ ] Optional: sandboxed code-execution step (`kind: "code"`) — only after the sandbox design is agreed (`final-plan.md` §10); public-demo capability flag hides it
-- [ ] Question card (`kind: "ask"`): agent asks a blocking question, user answers in a card (Repair screen in v1 canvas); run waits without burning budget
+- [x] Question card (`kind: "ask"`): agent asks a blocking question, user answers in a card (Repair screen in v1 canvas); run waits without burning budget _(step named `ask_user`; `kind` stays `tool` until M1 maps it)_
 - **Acceptance:** the §26 showcase scenario (plant stand: collision found → repair → pass) runs end-to-end with a real provider.
 
 ---
@@ -193,11 +193,11 @@ The UI is only as honest as what the agent can build and check. The agent still 
 
 ## Phase 8 — Settings (BYOK), autonomy, cost control
 
-- [ ] Settings panel: provider, model (capability notes: vision, tool calling), API key, budget per run (with cost estimate), autonomy, detail level, connection test
-- [ ] Key handling: stored only where the implementation really stores it; show "never saved on our servers" **only if true**; invalid key → inline error at the field, run does not start
-- [ ] Autonomy modes (Agentic / Ask before changes) enforced by the harness
-- [ ] Budget meter in the chat header; budget-reached callout actions "Raise limit" / "Stop here" wired to the backend
-- [ ] Capability flags (`live_agent`, `byok`, `custom_code`) from `/config`; UI hides or explains features per flag
+- [x] Settings panel: provider, model (capability notes: vision, tool calling), API key, budget per run (with cost estimate), autonomy, detail level, connection test
+- [x] Key handling: stored only where the implementation really stores it; show "never saved on our servers" **only if true**; invalid key → inline error at the field, run does not start
+- [x] Autonomy modes (Agentic / Ask before changes) enforced by the harness _(ask mode blocks mutating tools until the user approves one run; extend `MUTATING_TOOLS` in `src/settings/autonomy.py` for new mutating tools)_
+- [x] Budget meter in the chat header; budget-reached callout actions "Raise limit" / "Stop here" wired to the backend _(meter shows tool calls used/limit under the latest run card, not in a header: Phase 2.2 owns the header; "Raise limit" calls `POST /settings/budget/raise`; "Stop here" stays a client-side dismissal because the run has already ended)_
+- [x] Capability flags (`live_agent`, `byok`, `custom_code`) from `/config`; UI hides or explains features per flag
 - **Acceptance:** key never appears in events, logs or responses (extend `AGENT-LOOP-010` tests).
 
 ---

@@ -108,11 +108,13 @@ describe("viewport tools", () => {
     const { rerender } = render(<Viewport parts={parts} selectedId="P-002" onSelect={noop} onClear={noop} revisionError={false} />);
     expect(screen.queryByRole("button", { name: /Lock/ })).toBeNull();
     const onToggleLock = vi.fn();
-    rerender(<Viewport parts={parts} selectedId="P-002" onSelect={noop} onClear={noop} revisionError={false} onToggleLock={onToggleLock} lockedIds={new Set(["P-002"])} />);
-    const lock = screen.getByRole("button", { name: "Lock" });
-    expect(lock).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(lock);
-    expect(onToggleLock).toHaveBeenCalledWith("P-002");
+    rerender(<Viewport parts={parts} selectedId="P-002" onSelect={noop} onClear={noop} revisionError={false} onToggleLock={onToggleLock} />);
+    await userEvent.click(screen.getByRole("button", { name: "Lock" }));
+    expect(onToggleLock).toHaveBeenLastCalledWith("P-002", true);
+    const lockedParts = parts.map((p) => (p.id === "P-002" ? { ...p, locked: true } : p));
+    rerender(<Viewport parts={lockedParts} selectedId="P-002" onSelect={noop} onClear={noop} revisionError={false} onToggleLock={onToggleLock} />);
+    await userEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    expect(onToggleLock).toHaveBeenLastCalledWith("P-002", false);
   });
 
   it("[WEB-FRONTEND-124.S1] the hint names the four gestures", () => {

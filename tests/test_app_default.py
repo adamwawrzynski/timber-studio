@@ -43,10 +43,8 @@ async def test_anthropic_without_key_starts_and_fails_the_run_cleanly(
     monkeypatch.setenv("TIMBER_PROVIDER", "anthropic")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     async with client_for(create_default_app()) as client:
-        assert (await client.get("/api/config")).json() == {
-            "provider": "anthropic",
-            "has_key": False,
-        }
+        config = (await client.get("/api/config")).json()
+        assert (config["provider"], config["has_key"]) == ("anthropic", False)
         project_id = await new_project(client)
         events = await _events(client, await post_run(client, project_id))
         final = events[-1]["payload"]
@@ -74,10 +72,8 @@ async def test_openai_without_key_starts_and_fails_the_run_cleanly(
     monkeypatch.setenv("TIMBER_PROVIDER", "openai")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     async with client_for(create_default_app()) as client:
-        assert (await client.get("/api/config")).json() == {
-            "provider": "openai",
-            "has_key": False,
-        }
+        config = (await client.get("/api/config")).json()
+        assert (config["provider"], config["has_key"]) == ("openai", False)
         project_id = await new_project(client)
         events = await _events(client, await post_run(client, project_id))
         final = events[-1]["payload"]
@@ -96,5 +92,8 @@ async def test_openai_key_is_reported_and_never_echoed(
     monkeypatch.setenv("OPENAI_API_KEY", "test-value-123")
     async with client_for(create_default_app()) as client:
         response = await client.get("/api/config")
-        assert response.json() == {"provider": "openai", "has_key": True}
+        assert (response.json()["provider"], response.json()["has_key"]) == (
+            "openai",
+            True,
+        )
         assert "test-value-123" not in response.text

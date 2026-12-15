@@ -24,6 +24,9 @@ scripts/dev.sh
 | `TIMBER_MAX_TOOL_CALLS` | `20` | tool calls per run |
 | `TIMBER_VERIFY` | `on` | `on`/`off`: verification gate after design changes |
 | `TIMBER_WARMUP` | `on` | `on`/`off`: import CadQuery in the background at startup |
+| `TIMBER_LIVE_AGENT` | `on` | `off` turns the live agent off (runs return 403; for replay-only demos) |
+| `TIMBER_BYOK` | `on` | `off` refuses keys sent through Settings (the key is managed by the server) |
+| `TIMBER_CUSTOM_CODE` | `off` | capability flag for agent-written code (nothing uses it yet) |
 | `TIMBER_ENV_FILE` | `./.env` | read this dotenv file instead (real environment only) |
 
 An invalid value stops startup with an error naming the variable (never its value). Key values are never logged or

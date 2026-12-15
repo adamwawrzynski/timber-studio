@@ -4,4 +4,5 @@ export const sceneTheme = {
   gridSection: "#C4BBA8",
   selection: "#1F5C3F",
   hover: "#729581", // --hover (selection green at 60%) over the viewport background
+  lock: "#5C5347",
 } as const;

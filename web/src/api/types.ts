@@ -5,12 +5,16 @@ export type Vec3 = [number, number, number];
 export interface Part {
   id: string;
   name: string;
-  kind: "box";
+  kind: "box" | "cylinder" | "tapered_leg";
   size_mm: Vec3;
   position_mm: Vec3;
   rotation_deg: Vec3;
   material: string;
   color: string;
+  /** Protected from the agent (add-part-lock); absent in older fixtures. */
+  locked?: boolean;
+  /** Bottom section as a fraction of the top, `tapered_leg` only. */
+  taper_ratio?: number;
 }
 
 export interface Revision {
@@ -71,6 +75,12 @@ export interface RunDetail {
 export interface Config {
   provider: "scripted" | "anthropic" | "openai";
   has_key: boolean;
+  // added by add-settings-byok (SETTINGS-004); optional so older fixtures stay valid
+  model?: string;
+  key_storage?: "memory" | "environment" | null;
+  autonomy?: "agentic" | "ask";
+  limits?: { max_iterations: number; max_tool_calls: number };
+  capabilities?: { live_agent: boolean; byok: boolean; custom_code: boolean };
 }
 
 export type StepKind = "tool" | "skill" | "code" | "check" | "plan" | "ask";
@@ -154,6 +164,23 @@ export interface VerificationReport {
 
 export interface VerificationAnswer {
   revision_number: number | null;
+  report: VerificationReport | null;
+  stale: boolean;
+}
+
+// ---- revision history (add-revision-history-api) ----
+
+export interface RevisionDiff {
+  from: number;
+  to: number;
+  added: string[];
+  removed: string[];
+  modified: { part_id: string; fields: string[] }[];
+  requirements_preserved: number | null;
+}
+
+export interface RevisionVerification {
+  revision_number: number;
   report: VerificationReport | null;
   stale: boolean;
 }

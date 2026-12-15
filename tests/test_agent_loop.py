@@ -107,3 +107,12 @@ async def test_observation_reaches_next_provider_turn() -> None:
     result = second_call[-1].tool_results[0]
     assert result.call_id == "c1"
     assert result.output == {"parts": 0}
+
+
+@pytest.mark.anyio
+async def test_ask_user_step_has_kind_ask() -> None:
+    emit = EventRecorder()
+    ask = Tool("ask_user", "ask", NoInput, lambda args, ctx: {"answer": "oak"})
+    provider = FakeProvider([turn("", ToolCall("c1", "ask_user", {})), turn("done")])
+    await _run(provider, emit, [ask])
+    assert emit.events[0][1]["kind"] == "ask"

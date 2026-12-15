@@ -8,7 +8,6 @@ import dataclasses
 import logging
 import os
 import threading
-from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, cast
 
@@ -16,17 +15,25 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from src.agent.builtin_tools import default_tools
+from src.agent.furniture_tools import furniture_tools
 from src.agent.prompts import SYSTEM_PROMPT
 from src.agent.providers.anthropic import DEFAULT_MODEL, AnthropicProvider
 from src.agent.providers.base import LLMProvider
 from src.agent.providers.openai import DEFAULT_MODEL as OPENAI_DEFAULT_MODEL
 from src.agent.providers.openai import OpenAIProvider
 from src.agent.providers.scripted import ScriptedProvider
+from src.agent.questions import QuestionBroker, ask_user_tool
+from src.agent.reference_tools import reference_tools
+from src.agent.requirement_tools import requirement_tools
 from src.agent.runner import make_runner
 from src.agent.types import Budget
 from src.api.app import create_app
 from src.api.runs import Settings
 from src.geometry.cadquery_kernel import CadQueryKernel
+from src.settings import catalog
+from src.settings.autonomy import guard_tools
+from src.settings.runtime import current_key, restore
+from src.store.sqlite import Store
 from src.verify.gate import VerificationGate
 from src.verify.models import VerifyConfig
 from src.verify.tool import verify_design_tool
@@ -36,8 +43,8 @@ def _env(name: str) -> str | None:
     return os.environ.get(name) or None  # empty counts as unset
 
 
-def _switch(name: str) -> bool:
-    value = (_env(name) or "on").lower()
+def _switch(name: str, default: str = "on") -> bool:
+    value = (_env(name) or default).lower()
     if value not in ("on", "off"):
         raise ValueError(f"{name} must be 'on' or 'off'")  # never echo the value
     return value == "on"
@@ -88,15 +95,39 @@ def create_default_app() -> FastAPI:
     verify, warmup = _switch("TIMBER_VERIFY"), _switch("TIMBER_WARMUP")
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
-    factory: Callable[[], LLMProvider]
-    if provider in ("anthropic", "openai"):
-        # Built per run: a missing key fails the run (ProviderUnavailable), never app startup.
-        provider_cls = AnthropicProvider if provider == "anthropic" else OpenAIProvider
+    store = Store(db_path)
+    settings = Settings(
+        provider=cast(Literal["scripted", "anthropic", "openai"], provider),
+        model=model,
+        api_key=api_key,
+        max_iterations=budget.max_iterations,
+        max_tool_calls=budget.max_tool_calls,
+        live_agent=_switch("TIMBER_LIVE_AGENT"),
+        byok=_switch("TIMBER_BYOK"),
+        custom_code=_switch("TIMBER_CUSTOM_CODE", default="off"),
+    )
+    for name, var in (("anthropic", "ANTHROPIC_API_KEY"), ("openai", "OPENAI_API_KEY")):
+        if _env(var):
+            settings.env_keys.setdefault(name, _env(var) or "")
+    restore(
+        store.app_settings, settings
+    )  # the user's saved (non-secret) choices win over env defaults
 
-        def factory() -> LLMProvider:
-            return provider_cls(api_key=api_key, model=model, system=SYSTEM_PROMPT)
-    else:
-        factory = ScriptedProvider.plant_stand
+    def factory() -> LLMProvider:
+        # Built per run from the live settings: a missing key fails the run (ProviderUnavailable), never app startup.
+        if settings.provider == "scripted":
+            return ScriptedProvider.plant_stand()
+        provider_cls = (
+            AnthropicProvider if settings.provider == "anthropic" else OpenAIProvider
+        )
+        info = catalog.find(settings.provider, settings.model)
+        return provider_cls(
+            api_key=current_key(settings),
+            model=settings.model,
+            system=SYSTEM_PROMPT,
+            vision=bool(info and info.vision),
+            image_resolver=store.references.image_by_token,
+        )
 
     kernel = CadQueryKernel()
     config = VerifyConfig()
@@ -105,21 +136,34 @@ def create_default_app() -> FastAPI:
         # The first cadquery import takes seconds; pay it off the request path. Failure is the gate's INCONCLUSIVE.
         threading.Thread(target=_warm_up, args=(kernel,), daemon=True).start()
 
-    return create_app(
+    questions = QuestionBroker()
+    tools = guard_tools(
+        [
+            *default_tools(),
+            *furniture_tools(),
+            ask_user_tool(questions),
+            verify_design_tool(kernel, config),
+            *requirement_tools(store),
+            *reference_tools(store),
+        ],
+        store,
+        settings,
+    )
+    app = create_app(
         db_path=db_path,
-        settings=Settings(
-            provider=cast(Literal["scripted", "anthropic", "openai"], provider),
-            model=model,
-            api_key=api_key,
-        ),
+        settings=settings,
         runner=make_runner(
             factory,
-            [*default_tools(), verify_design_tool(kernel, config)],
-            budget=budget,
+            tools,
+            budget=lambda: Budget(settings.max_iterations, settings.max_tool_calls),
             gate=gate,
         ),
         kernel=kernel,
+        store=store,
+        questions=questions,
     )
+    app.state.provider_builder = lambda _settings: factory()
+    return app
 
 
 def _warm_up(kernel: CadQueryKernel) -> None:
