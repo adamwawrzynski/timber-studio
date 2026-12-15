@@ -1,13 +1,14 @@
 import { Grid, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { Part } from "../api/types";
 import { t } from "../i18n/t";
 import { useReducedMotion } from "../state/useReducedMotion";
-import { PartsScene } from "./PartsScene";
+import { ModelLayer, type SceneLayer } from "./ModelLayer";
 import { SelectionCard } from "./SelectionCard";
 import { sceneTheme } from "./sceneTheme";
 import { useRevisionTransition } from "./useRevisionTransition";
+import type { LoadModel } from "./useRevisionModel";
 import "./viewport.css";
 
 interface Props {
@@ -19,6 +20,11 @@ interface Props {
   revisionError: boolean;
   /** "Ask about this" on the selection card; the button is hidden when absent. */
   onAsk?: () => void;
+  /** Where the displayed revision's GLB lives; without them the viewport draws boxes only. */
+  projectId?: string | null;
+  revisionNumber?: number | null;
+  /** Test seam: replaces the real GLB fetch. */
+  loadModel?: LoadModel;
 }
 
 export function ViewportControls({ reducedMotion }: { reducedMotion: boolean }) {
@@ -30,9 +36,11 @@ function Ticker({ onTick }: { onTick: (deltaMs: number) => void }) {
   return null;
 }
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel }: Props) {
   const reducedMotion = useReducedMotion();
-  const { to, from, progress, tick } = useRevisionTransition(parts, reducedMotion);
+  const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
+  const { to: toLayer, from: fromLayer, progress, tick } = useRevisionTransition(layer, reducedMotion);
+  const to = toLayer.parts;
   const selected = to.find((p) => p.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -55,11 +63,12 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
             fadeDistance={12}
             infiniteGrid
           />
-          <PartsScene parts={to} selectedId={selectedId} onSelect={onSelect} onClear={onClear} opacity={progress} />
-          {from && (
+          <ModelLayer layer={toLayer} loadModel={loadModel} selectedId={selectedId} onSelect={onSelect} onClear={onClear} opacity={progress} />
+          {fromLayer && (
             <>
-              <PartsScene
-                parts={from}
+              <ModelLayer
+                layer={fromLayer}
+                loadModel={loadModel}
                 selectedId={null}
                 onSelect={onSelect}
                 onClear={onClear}

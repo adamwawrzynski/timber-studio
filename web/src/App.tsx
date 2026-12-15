@@ -113,13 +113,27 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       <main>
         <Viewport
           parts={parts}
+          projectId={p.project?.id}
+          revisionNumber={p.currentRevision?.number}
           selectedId={selected}
           onSelect={setSelectedId}
           onClear={() => setSelectedId(null)}
           revisionError={p.alert === t("error.revision")}
           onAsk={() => setDraft({ text: t("selection.askPrefill") })}
         />
-        {open && <StepDrawer step={open.step} events={open.run.events} trigger={open.trigger} onClose={() => setOpen(null)} />}
+        {open && (
+          <StepDrawer
+            step={open.step}
+            events={open.run.events}
+            trigger={open.trigger}
+            onClose={() => setOpen(null)}
+            runId={open.run.runId}
+            decisions={open.run.decisions}
+            revisions={open.run.revisions}
+            partIds={parts.map((x) => x.id)}
+            onShowIn3D={setSelectedId}
+          />
+        )}
       </main>
     </div>
   );

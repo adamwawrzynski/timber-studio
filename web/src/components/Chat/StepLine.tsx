@@ -7,7 +7,7 @@ import { VerdictPill } from "../../verification/VerdictPill";
 import { summarize, stepDuration } from "./format";
 import { StatusIcon } from "./StatusBadge";
 
-const KIND_ICON: Record<StepKind, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
+export const KIND_ICON: Record<StepKind, ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
   tool: Wrench,
   skill: Sparkles,
   code: Code,
