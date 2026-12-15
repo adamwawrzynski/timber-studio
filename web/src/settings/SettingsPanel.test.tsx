@@ -60,7 +60,7 @@ describe("settings panel", () => {
     expect(screen.getByLabelText("Provider")).toHaveValue("anthropic");
     expect(screen.getByLabelText("Model")).toHaveValue("claude-sonnet-5-5");
     expect(screen.getByLabelText("Max iterations")).toHaveValue(8);
-    expect(screen.getByLabelText("Max tool calls")).toHaveValue(20);
+    expect(screen.getByLabelText("Max tool calls")).toHaveValue(40);
     expect(screen.getByRole("radio", { name: "Agentic" })).toBeChecked();
     expect(screen.getByLabelText("Detail level")).toHaveValue("basic");
     const notes = screen.getByRole("list", { name: "Model capabilities" });

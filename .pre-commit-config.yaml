@@ -50,6 +50,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: web-tests
+        name: vitest (web app)
+        entry: bash -c 'pnpm --dir web test'
+        language: system
+        pass_filenames: false
+        files: ^(web/|openspec/)
       - id: pytest-integration
         name: pytest (integration with testcontainers)
         entry: bash -c 'uv run pytest -m integration tests/'
