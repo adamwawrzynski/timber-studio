@@ -2,7 +2,7 @@ import { act, render, renderHook, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RequirementsApi } from "./api";
-import { RequirementChips } from "./RequirementChips";
+import { RequirementsButton } from "./RequirementsButton";
 import { RequirementsPanel } from "./RequirementsPanel";
 import { RequirementsToast } from "./RequirementsToast";
 import type { Requirement } from "./types";
@@ -109,15 +109,17 @@ describe("requirements web", () => {
     expect(result.current.toast).toBeNull();
   });
 
-  it("[REQUIREMENTS-006.S6] chips show the requirement texts and open the panel when pressed", async () => {
+  it("[REQUIREMENTS-006.S6] top-bar button shows the total and stands out while requirements are unreviewed", async () => {
     const onOpen = vi.fn();
-    const { container } = render(<RequirementChips requirements={three.slice(0, 2)} onOpen={onOpen} />);
-    const chips = screen.getAllByRole("button");
-    expect(chips).toHaveLength(2);
-    expect(chips[0]).toHaveTextContent("Requirement text 1");
-    await userEvent.click(chips[1]!);
-    expect(onOpen).toHaveBeenCalledWith(chips[1]);
-    expect(render(<RequirementChips requirements={[]} onOpen={onOpen} />).container).toBeEmptyDOMElement();
-    expect(container).not.toBeEmptyDOMElement();
+    const { rerender } = render(<RequirementsButton total={3} unreviewed={2} onOpen={onOpen} />);
+    const button = screen.getByRole("button", { name: "Requirements, 3 in total, 2 to review" });
+    expect(button).toHaveTextContent("3");
+    expect(button).toHaveClass("req-button--attention");
+    await userEvent.click(button);
+    expect(onOpen).toHaveBeenCalledWith(button);
+    rerender(<RequirementsButton total={3} unreviewed={0} onOpen={onOpen} />);
+    expect(screen.getByRole("button", { name: "Requirements, 3 in total" })).not.toHaveClass("req-button--attention");
+    rerender(<RequirementsButton total={0} unreviewed={0} onOpen={onOpen} />);
+    expect(screen.getByRole("button", { name: "Requirements" })).toHaveTextContent("");
   });
 });
