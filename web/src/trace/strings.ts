@@ -1,0 +1,17 @@
+export const traceEn: Record<string, string> = {
+  "panel.back": "Back to chat",
+  "trace.title": "Trace",
+  "trace.you": "Request",
+  "trace.decision": "Decision",
+  "trace.revision": "Revision #{n}",
+  "trace.lane.you": "You",
+  "trace.lane.decisions": "Agent decisions",
+  "trace.lane.tools": "Tools",
+  "trace.lane.skills": "Skills",
+  "trace.lane.gate": "Verification gate",
+  "trace.lane.revisions": "Project revisions",
+  "trace.none": "None in this run",
+  "trace.openHistory": "Open in History",
+  "trace.list": "Trace as a list",
+  "trace.listItem": "{lane}: {name}, {status}.",
+};

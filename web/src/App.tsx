@@ -21,6 +21,8 @@ import { suggestLocks } from "./parts/suggestLocks";
 import { HistoryPanel, type HistoryApi } from "./history/HistoryPanel";
 import type { OverlayPart } from "./history/overlay";
 import { useVerification, type VerificationApi } from "./verification/useVerification";
+import { InspectorView } from "./inspector/InspectorView";
+import { TraceView } from "./trace/TraceView";
 import { Viewport } from "./viewport/Viewport";
 import { ExportButton } from "./menu/ExportButton";
 import type { MenuItem } from "./menu/MoreMenu";
@@ -86,11 +88,19 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const [partsOpen, setPartsOpen] = useState(false);
   const [shownProject, setShownProject] = useState<string | null>(null);
   // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
-  const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings" | "history"; opener: HTMLElement | null } | null>(null);
+  const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings" | "trace" | "inspector" | "history"; opener: HTMLElement | null; runId?: string; stepId?: string } | null>(null);
   const [overlay, setOverlay] = useState<OverlayPart[] | null>(null); // History compare (the viewport draws it only while that panel is open)
   const [helpRequest, setHelpRequest] = useState(0);
   const [liveConfig, setLiveConfig] = useState<Config | null>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
+  // Latest view of every run the chat shows: Trace and Inspector read their run from here.
+  const [runs, setRuns] = useState<Record<string, RunView>>({});
+  const { reportRun } = p;
+  const onReportRun = useCallback((run: RunView) => {
+    reportRun(run);
+    // skip identical reports: a feed that rebuilds its view every render would otherwise loop
+    setRuns((r) => (r[run.runId]?.lastSeq === run.lastSeq && r[run.runId]?.status === run.status ? r : { ...r, [run.runId]: run }));
+  }, [reportRun]);
   if (shownProject !== (p.project?.id ?? null)) {
     // another project is shown: nothing selected, opened or typed belongs to it
     setShownProject(p.project?.id ?? null);
@@ -98,6 +108,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
     setDraft(null);
     setOpen(null);
     setDismissedBudget(new Set());
+    setRuns({});
     setPanel(null);
     setHiddenIds(new Set());
     setLockIds(null);
@@ -113,12 +124,28 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const refreshConfig = () => void getConfig().then(setLiveConfig, () => undefined);
   const closePanel = () => setPanel(null);
   const lastRunId = p.transcript.filter((i) => i.kind === "run").at(-1)?.runId ?? null;
+  // Entry points of Trace and Inspector; the run defaults to the latest one .
+  const openRunPanel = (kind: "trace" | "inspector", runId?: string, stepId?: string, opener?: HTMLElement | null) => {
+    const id = runId ?? lastRunId;
+    if (!id || !runs[id]) return;
+    setOpen(null);
+    setPanel({ kind, opener: opener ?? (document.activeElement as HTMLElement | null), runId: id, stepId });
+  };
+  // Seam for the ⋯ menu (add-menu-and-export): runId defaults to the latest run.
+  const runViews = { openTrace: (runId?: string) => openRunPanel("trace", runId), openInspector: (runId?: string) => openRunPanel("inspector", runId) };
+  const panelRun = panel?.runId ? runs[panel.runId] : undefined;
   const proposedCount = requirements.requirements.filter((r) => r.status === "proposed").length;
 
   // The `⋯` menu: an entry exists only when its destination does (Trace, Inspector and Compare add theirs with their changes).
   const opener = () => document.activeElement as HTMLElement | null; // the menu returns focus to its button before selecting
   const menuItems: MenuItem[] = p.project
     ? [
+        ...(lastRunId && runs[lastRunId]
+          ? [
+              { id: "trace", label: t("menu.trace"), onSelect: () => runViews.openTrace() },
+              { id: "inspector", label: t("menu.inspector"), onSelect: () => runViews.openInspector() },
+            ]
+          : []),
         ...(p.currentRevision ? [{ id: "compare", label: t("menu.compare"), onSelect: () => setPanel({ kind: "history", opener: opener() }) }] : []),
         { id: "requirements", label: t("menu.requirements"), onSelect: () => setPanel({ kind: "requirements", opener: opener() }) },
         { id: "references", label: t("menu.references"), onSelect: () => setPanel({ kind: "references", opener: opener() }) },
@@ -225,8 +252,12 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
             />
           )}
           {panel.kind === "history" && p.project && p.currentRevision && (
-            <HistoryPanel api={actionsApi} projectId={p.project.id} currentNumber={p.currentRevision.number} onBack={closePanel} opener={panel.opener} onRestored={p.adoptRevision} onOverlay={setOverlay} />
+            <HistoryPanel api={actionsApi} projectId={p.project.id} currentNumber={p.currentRevision.number} onBack={closePanel} opener={panel.opener} onRestored={p.adoptRevision} onOverlay={setOverlay} onOpenRun={runViews.openTrace} />
           )}
+          {panel.kind === "trace" && panelRun && (
+            <TraceView run={panelRun} onOpenStep={(run, step, trigger) => setOpen({ run, step, trigger })} onBack={closePanel} opener={panel.opener} />
+          )}
+          {panel.kind === "inspector" && panelRun && <InspectorView run={panelRun} initialStepId={panel.stepId} onBack={closePanel} opener={panel.opener} />}
           {panel.kind === "settings" &&
             (settings.settings ? (
               <SettingsPanel api={setApi} settings={settings.settings} catalog={settings.catalog} config={config} onBack={closePanel} opener={panel.opener} onChanged={() => { settings.reload(); refreshConfig(); }} />
@@ -238,7 +269,8 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       <Chat
         transcript={p.transcript}
         useRunFeed={useRunFeed}
-        onReportRun={p.reportRun}
+        onReportRun={onReportRun}
+        onViewTrace={runViews.openTrace}
         onOpenStep={(run, step, trigger) => setOpen({ run, step, trigger })}
         renderRunStatus={renderRunStatus}
         onPickExample={p.project ? (text) => setDraft({ text }) : undefined}
@@ -320,6 +352,8 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
             revisions={open.run.revisions}
             partIds={parts.map((x) => x.id)}
             onShowIn3D={setSelectedId}
+            onOpenTrace={(runId, stepId) => openRunPanel("trace", runId, stepId, open.trigger)}
+            onOpenInspector={(runId, stepId) => openRunPanel("inspector", runId, stepId, open.trigger)}
           />
         )}
       </main>

@@ -103,11 +103,11 @@ Spec: `v2-ui-reference.md` "Main view layout (17)".
 - **Acceptance:** all six statuses visible with distinct shapes in a fixture-driven test.
 
 ### 3.3 History + Compare panel (25)
-- [ ] Panel replaces the chat with "← Back to chat"; viewport stays live
-- [ ] Revision list with status, summary, run link; pick A and B
-- [ ] 3D overlay of A↔B; Added / Removed / Modified differ by **outline pattern** (solid / dashed / dotted) plus colour (`--diff-*` tokens)
-- [ ] "What changed" card + verification result + number of preserved requirements
-- [ ] Restore from the panel; "Side by side" mode is not drawn in the mockups — decide: design it or leave out (note the decision here)
+- [x] Panel replaces the chat with "← Back to chat"; viewport stays live
+- [x] Revision list with status, summary, run link; pick A and B
+- [x] 3D overlay of A↔B; Added / Removed / Modified differ by **outline pattern** (solid / dashed / dotted) plus colour (`--diff-*` tokens)
+- [x] "What changed" card + verification result + number of preserved requirements
+- [x] Restore from the panel; "Side by side" mode is not drawn in the mockups — decision: **left out**, the 3D overlay covers it
 - **Acceptance:** colour-blind check — diff is distinguishable in grayscale.
 
 ---
@@ -115,21 +115,21 @@ Spec: `v2-ui-reference.md` "Main view layout (17)".
 ## Phase 4 — `⋯` menu, Trace, Run Inspector (screens 19, 23)
 
 ### 4.1 Menu and Export
-- [ ] `⋯` menu: Trace and audit log, Run Inspector, Compare revisions, Requirements, References, Parts list, Shortcuts, Settings (items for unbuilt features are hidden, not disabled)
-- [ ] **Export** button: GLB now (from the existing endpoint); STEP/BREP and documents hidden until their backend exists (`ux-spec.md` Flow H); export from an unverified revision carries a "Concept — not fully verified" header/name suffix
+- [x] `⋯` menu: Trace and audit log, Run Inspector, Compare revisions, Requirements, References, Parts list, Shortcuts, Settings (items for unbuilt features are hidden, not disabled)
+- [x] **Export** button: GLB now (from the existing endpoint); STEP/BREP and documents hidden until their backend exists (`ux-spec.md` Flow H); export from an unverified revision carries a "Concept — not fully verified" header/name suffix
 - **Acceptance:** menu operable by keyboard; no dead items.
 
 ### 4.2 Trace view
-- [ ] Single view built **only from the event log of the specific run** (no static diagram)
-- [ ] Swimlanes: You · Agent decisions · Tools · Skills · Verification gate · Project revisions
-- [ ] Entry points: `⋯` menu, run-card "View trace", drawer "Open in Trace"; selecting an event opens the drawer; revision events link to History
-- [ ] Text equivalent (list) for screen readers
+- [x] Single view built **only from the event log of the specific run** (no static diagram)
+- [x] Swimlanes: You · Agent decisions · Tools · Skills · Verification gate · Project revisions
+- [x] Entry points: `⋯` menu, run-card "View trace", drawer "Open in Trace"; selecting an event opens the drawer; revision events link to History
+- [x] Text equivalent (list) for screen readers
 - **Acceptance:** trace of the same run renders identically live and after reload.
 
 ### 4.3 Run Inspector (Developer level)
-- [ ] Event tree (left) + detail (right: I/O in mono, collapse large JSON, copy ID), filter All / Model / Tools / Errors
-- [ ] Cost and token totals from `run.finished.usage`; per-step latency
-- [ ] Redaction: secret-looking fields shown as "redacted" with a padlock; test that API keys never reach the UI
+- [x] Event tree (left) + detail (right: I/O in mono, collapse large JSON, copy ID), filter All / Model / Tools / Errors
+- [x] Cost and token totals from `run.finished.usage`; per-step latency
+- [x] Redaction: secret-looking fields shown as "redacted" with a padlock; test that API keys never reach the UI
 - **Acceptance:** keys never appear in rendered DOM in a fixture containing a key-like string.
 
 ---
@@ -250,7 +250,7 @@ Order inside a milestone: backend contract → fixtures → UI. Phases 3, 4 and 
 
 ## Open decisions to record here when made
 
-- [ ] Compare "Side by side" mode — design or skip
+- [x] Compare "Side by side" mode — skipped (overlay only), decided 2026-12-15
 - [ ] Detail levels (Basic / Advanced / Developer) as a global switch, or Basic + Developer only (`ux-spec.md` §13 Q2)
 - [ ] PL language after MVP; dark mode after M4 (`ux-spec.md` §13 Q3–Q4)
 - [ ] CadQuery vs build123d — CadQuery chosen; revisit only if joinery geometry proves awkward
