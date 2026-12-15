@@ -6,6 +6,7 @@ from typing import Any
 
 from src.agent.ports import GateOutcome, ProjectState
 from src.geometry.kernel import GeometryKernel
+from src.verify.guidance import guidance_for
 from src.verify.models import CheckStatus, VerificationReport, VerifyConfig
 
 Verify = Callable[[Any, GeometryKernel, VerifyConfig], VerificationReport]
@@ -19,13 +20,12 @@ def default_verify() -> Verify:
 
 
 def feedback_for(report: VerificationReport) -> str:
-    """One deterministic line per failing or inconclusive required check; ids, numbers and check ids only."""
+    """One deterministic line per failing or inconclusive required check, then static repair guidance for them."""
     blocking = (CheckStatus.FAIL, CheckStatus.INCONCLUSIVE)
-    return "\n".join(
-        f"{c.check_id}: {c.status.value} - {c.message}"
-        for c in report.checks
-        if c.required and c.status in blocking
-    )
+    failing = [c for c in report.checks if c.required and c.status in blocking]
+    lines = "\n".join(f"{c.check_id}: {c.status.value} - {c.message}" for c in failing)
+    guidance = guidance_for(failing)
+    return f"{lines}\n\nHow to fix:\n{guidance}" if guidance else lines
 
 
 class VerificationGate:

@@ -8,7 +8,10 @@ from pydantic import BaseModel
 from src.agent.tools import Tool, ToolContext
 from src.geometry.kernel import GeometryKernel
 from src.verify.gate import Verify, default_verify
-from src.verify.models import VerifyConfig
+from src.verify.guidance import guidance_for
+from src.verify.models import CheckStatus, VerifyConfig
+
+_ADVISE = {CheckStatus.FAIL, CheckStatus.INCONCLUSIVE, CheckStatus.WARNING}
 
 
 class _NoInput(BaseModel):
@@ -25,7 +28,11 @@ def verify_design_tool(
         report = await asyncio.to_thread(
             verify or default_verify(), revision, kernel, config
         )
-        return report.model_dump(mode="json")
+        out = report.model_dump(mode="json")
+        # Unlike the gate, this advisory tool also explains non-blocking warnings.
+        if guidance := guidance_for(c for c in report.checks if c.status in _ADVISE):
+            out["how_to_fix"] = guidance
+        return out
 
     return Tool(
         "verify_design",
