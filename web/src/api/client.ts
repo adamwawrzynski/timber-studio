@@ -1,4 +1,5 @@
 import type {
+  Assembly,
   Config,
   Message,
   Project,
@@ -73,3 +74,4 @@ export const getRevisionVerification = (projectId: string, number: number) =>
 export const lockPart = (projectId: string, partId: string, locked: boolean) =>
   request<Revision>("POST", `/projects/${projectId}/parts/${partId}/lock`, { locked });
 export const answerQuestion = (runId: string, answer: string) => request<unknown>("POST", `/runs/${runId}/answer`, { answer });
+export const getAssembly = (projectId: string, number: number) => request<Assembly>("GET", `/projects/${projectId}/revisions/${number}/assembly`);

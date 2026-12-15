@@ -53,6 +53,17 @@ class BuiltModel(Protocol):
 
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh: ...
 
+    def sweep_blocker(
+        self,
+        moving: str,
+        fixed: list[str],
+        direction: Point,
+        distances_mm: list[float],
+        tolerance_mm3: float,
+    ) -> tuple[str, float] | None:
+        """Shift `moving` by `direction * d` for each `d` in order; the first (fixed part id, d) whose overlap exceeds the tolerance, else None."""
+        ...
+
     def joint_mesh(self, joint_id: str, tolerance_mm: float = 0.1) -> Mesh:
         """The joint's own solid (dowel, screw, tenon, dovetail), so a fastener is visible in the model."""
         ...

@@ -1,0 +1,61 @@
+.assembly-dock {
+  position: absolute;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-viewport-tools);
+  display: grid;
+  gap: var(--space-2);
+  width: min(360px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-dense);
+}
+.assembly-dock p {
+  margin: 0;
+}
+.assembly-dock__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.assembly-dock__bar button,
+.assembly-dock__steps button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.assembly-dock__bar button:disabled {
+  opacity: 0.45;
+}
+.assembly-dock__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assembly-dock__steps button[aria-current="step"] {
+  border-color: var(--primary);
+  border-width: 2px;
+}
+.assembly-card {
+  display: grid;
+  gap: var(--space-1);
+}
+.assembly-card__title {
+  font-weight: 600;
+}
+.assembly-card__reason {
+  color: var(--ink-muted);
+}

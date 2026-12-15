@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Config, RunView, StepView } from "./api/types";
 import { BudgetCallout } from "./components/Chat/states/BudgetCallout";
 import { ConnectionLostCallout } from "./components/Chat/states/ConnectionLostCallout";
@@ -8,12 +8,14 @@ import { composerDisabled } from "./components/Chat/states/config";
 import { Chat } from "./components/Chat/Chat";
 import type { RunFeed, UseRunFeed } from "./components/Chat/types";
 import { StepDrawer } from "./components/StepDrawer";
-import { TopBar } from "./components/TopBar";
+import { TopBar, type TabId } from "./components/TopBar";
 import { t } from "./i18n/t";
 import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
-import { answerQuestion, getConfig, getRevisionDiff, getRevision, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
+import { answerQuestion, getAssembly, getConfig, getRevisionDiff, getRevision, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
+import { AssemblyDock } from "./assembly/AssemblyDock";
+import { type AssemblyApi, useAssemblyView } from "./assembly/useAssemblyView";
 import { AskCard, previewOfRun, type AskApi } from "./ask/AskCard";
 import { LockSuggestion } from "./parts/LockSuggestion";
 import { PartsLayer } from "./parts/PartsLayer";
@@ -56,6 +58,7 @@ const useStreamFeed: UseRunFeed = ({ runId, initialEvents, follow }) => {
 };
 
 const realVerification: VerificationApi = { getVerification };
+const realAssembly: AssemblyApi = { getAssembly };
 
 /** Revision history, part locks and question answers (add-revision-popover, add-part-lock, add-furniture-tools). */
 export type ActionsApi = HistoryApi & AskApi & { lockPart: typeof lockPart };
@@ -72,9 +75,10 @@ interface AppProps {
   referencesApi?: ReferencesApi;
   settingsApi?: SettingsApi;
   actionsApi?: ActionsApi;
+  assemblyApi?: AssemblyApi;
 }
 
-export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification, requirementsApi: reqApi = requirementsApi, referencesApi: refApi = referencesApi, settingsApi: setApi = settingsApi, actionsApi = realActions }: AppProps) {
+export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification, requirementsApi: reqApi = requirementsApi, referencesApi: refApi = referencesApi, settingsApi: setApi = settingsApi, actionsApi = realActions, assemblyApi = realAssembly }: AppProps) {
   const p = useProject(api, storage, projectId);
   const verification = useVerification(verificationApi, p.project?.id ?? null, p.currentRevision?.number ?? null, p.finishedRuns);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -85,6 +89,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const [lockIds, setLockIds] = useState<string[] | null>(null);
   const [lockFailed, setLockFailed] = useState(false);
   const [partsOpen, setPartsOpen] = useState(false);
+  const [tab, setTab] = useState<TabId>("design");
   const [shownProject, setShownProject] = useState<string | null>(null);
   // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
   const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings" | "trace" | "inspector" | "history"; opener: HTMLElement | null; runId?: string; stepId?: string } | null>(null);
@@ -113,6 +118,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
     setLockIds(null);
     setLockFailed(false);
     setPartsOpen(false);
+    setTab("design");
   }
 
   const currentId = p.project?.id ?? null;
@@ -161,7 +167,12 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       ]
     : [];
 
-  const parts = p.currentRevision?.parts ?? [];
+  const parts = useMemo(() => p.currentRevision?.parts ?? [], [p.currentRevision]);
+  const assembling = tab === "assembly";
+  const assembly = useAssemblyView(assemblyApi, p.project?.id ?? null, p.currentRevision?.number ?? null, assembling);
+  // Stable identities: a new `parts` array would restart the viewport's cross-fade on every re-render (the slide re-renders per frame).
+  const shownParts = useMemo(() => parts.filter((x) => !hiddenIds.has(x.id)), [parts, hiddenIds]);
+  const viewportHidden = useMemo(() => (assembling && assembly.scene ? new Set([...hiddenIds, ...assembly.scene.hidden]) : hiddenIds), [assembling, assembly.scene, hiddenIds]);
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
   const selectedPart = parts.find((x) => x.id === selected);
 
@@ -214,6 +225,8 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         projectName={p.project?.name ?? null}
         revisionNumber={p.currentRevision?.number ?? null}
         verification={verification}
+        tab={tab}
+        onTab={setTab}
         revisions={p.project ? { api: actionsApi, projectId: p.project.id, onRestored: p.adoptRevision, onOpenHistory: (opener) => setPanel({ kind: "history", opener }) } : undefined}
         projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
         menuItems={menuItems}
@@ -306,11 +319,12 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
       </Chat>
       <main>
         <Viewport
-          parts={parts.filter((x) => !hiddenIds.has(x.id))}
-          alsoHidden={hiddenIds}
+          parts={shownParts}
+          alsoHidden={viewportHidden}
+          extraOffsetsMm={assembling ? assembly.scene?.offsets : undefined}
           diffOverlay={panel?.kind === "history" ? overlay : null}
           preview={Object.values(runs).flatMap(previewOfRun)}
-          projectId={p.project?.id}
+          projectId={assembling ? undefined : p.project?.id} // boxes only: the GLB cannot hide a part's fasteners or move one part
           revisionNumber={p.currentRevision?.number}
           helpRequest={helpRequest}
           onTogglePartsList={() => setPartsOpen((o) => !o)}
@@ -335,6 +349,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
           onToggleHidden={toggleHidden}
           onToggleLock={toggleLock}
         />
+        {assembling && <AssemblyDock view={assembly} parts={parts} />}
         {lockFailed && (
           <p role="alert" className="viewport__alert">
             {t("parts.lockError")}

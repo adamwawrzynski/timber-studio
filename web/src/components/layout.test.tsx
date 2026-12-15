@@ -50,17 +50,17 @@ describe("app shell", () => {
     expect(tokens).toMatch(/--chat-width:\s*440px/);
   });
 
-  it("[WEB-FRONTEND-001.S2] Design tab is selected, Assembly and Analysis are aria-disabled and inert", async () => {
+  it("[WEB-FRONTEND-001.S2] Design is selected, Assembly is selectable, Analysis is aria-disabled and inert", async () => {
     const user = userEvent.setup();
     render(<Shell />);
     expect(screen.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true");
     const assembly = screen.getByRole("tab", { name: /Assembly/ });
     const analysis = screen.getByRole("tab", { name: /Analysis/ });
-    expect(assembly).toHaveAttribute("aria-disabled", "true");
+    expect(assembly).not.toHaveAttribute("aria-disabled", "true");
     expect(analysis).toHaveAttribute("aria-disabled", "true");
-    await user.click(assembly);
+    await user.click(analysis);
     expect(screen.getByRole("tab", { name: "Design" })).toHaveAttribute("aria-selected", "true");
-    expect(assembly).toHaveAttribute("aria-selected", "false");
+    expect(analysis).toHaveAttribute("aria-selected", "false");
   });
 
   describe("verification chip", () => {

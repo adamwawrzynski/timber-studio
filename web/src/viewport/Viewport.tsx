@@ -6,7 +6,7 @@ import { t } from "../i18n/t";
 import { useReducedMotion } from "../state/useReducedMotion";
 import { CameraRig, type RigApi } from "./CameraRig";
 import { mouseButtonsFor, type Tool, type ViewName } from "./cameraMath";
-import { explodeOffsets } from "./explode";
+import { addOffsets, explodeOffsets } from "./explode";
 import type { OverlayPart } from "../history/overlay";
 import { DiffScene } from "./DiffScene";
 import { ghostsFor, PreviewScene } from "./PreviewScene";
@@ -52,6 +52,8 @@ interface Props {
   helpRequest?: number;
   /** History compare: draws these parts (diff outlines) instead of the model; null/absent = the normal view. */
   diffOverlay?: OverlayPart[] | null;
+  /** Extra displacement in mm per part id, added to the explode offsets (the Assembly tab slides the moving part with it). */
+  extraOffsetsMm?: Record<string, Vec3>;
   /** Ghost parts of an open agent question (never part of the revision); hidden under the diff overlay. */
   preview?: Part[];
 }
@@ -69,7 +71,7 @@ const ORBIT_STEP = 0.15; // radians per arrow press
 const PAN_STEP = 0.1; // fraction of the camera distance
 const FOV = 45;
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0, diffOverlay, preview }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0, diffOverlay, preview, extraOffsetsMm }: Props) {
   const reducedMotion = useReducedMotion();
   const ghosts = ghostsFor(preview, diffOverlay);
   const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
@@ -101,7 +103,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
     () => (isolatedId ? new Set(to.filter((p) => p.id !== isolatedId).map((p) => p.id)) : alsoHidden?.size ? new Set([...hiddenIds, ...alsoHidden]) : hiddenIds),
     [isolatedId, hiddenIds, alsoHidden, to],
   );
-  const offsets = useMemo(() => explodeOffsets(to, explode), [to, explode]);
+  const offsets = useMemo(() => addOffsets(explodeOffsets(to, explode), extraOffsetsMm), [to, explode, extraOffsetsMm]);
   const visible = to.filter((p) => !hidden.has(p.id));
 
   const chooseTool = (next: Tool) => {

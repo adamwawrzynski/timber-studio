@@ -12,7 +12,13 @@ from functools import wraps
 from typing import Any, ParamSpec, TypeVar
 
 from src.domain.models import Joint, Part
-from src.geometry.kernel import GeometryError, KernelUnavailable, Mesh, PartMeasurement
+from src.geometry.kernel import (
+    GeometryError,
+    KernelUnavailable,
+    Mesh,
+    PartMeasurement,
+    Point,
+)
 
 _LOCK = threading.Lock()
 _P = ParamSpec("_P")
@@ -212,6 +218,31 @@ class _BuiltModel:
                     continue
                 total += fa.intersect(fb.translate(na * -gap)).Area()
         return total
+
+    @_locked
+    def sweep_blocker(
+        self,
+        moving: str,
+        fixed: list[str],
+        direction: Point,
+        distances_mm: list[float],
+        tolerance_mm3: float,
+    ) -> tuple[str, float] | None:
+        solid = self._get(moving)
+        others = [(f, self._get(f)) for f in fixed]
+        for d in distances_mm:
+            shifted = solid.translate(tuple(c * d for c in direction))
+            a = shifted.BoundingBox()
+            for fid, other in others:
+                b = other.BoundingBox()
+                apart = (
+                    a.xmax <= b.xmin or b.xmax <= a.xmin
+                    or a.ymax <= b.ymin or b.ymax <= a.ymin
+                    or a.zmax <= b.zmin or b.zmax <= a.zmin
+                )  # fmt: skip
+                if not apart and shifted.intersect(other).Volume() > tolerance_mm3:
+                    return fid, d
+        return None
 
     @_locked
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh:

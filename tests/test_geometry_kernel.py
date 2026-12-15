@@ -275,3 +275,24 @@ def test_concurrent_kernel_calls_never_overlap(kernel, monkeypatch):
     assert peak == 1
     assert len(results["mesh"].triangles) == 12
     assert results["build"].part_ids == ["P-0", "P-1", "P-2", "P-3"]
+
+
+@pytest.mark.requirement("GEOMETRY-014.S1")
+def test_sweep_over_a_free_path_is_clear(kernel):
+    model = kernel.build(
+        [box("P-1", (100, 100, 100)), box("P-2", (100, 100, 100), (500, 0, 0))]
+    )
+    assert model.sweep_blocker("P-1", ["P-2"], (0, 1, 0), [1, 100, 500], 1.0) is None
+
+
+@pytest.mark.requirement("GEOMETRY-014.S2")
+def test_sweep_reports_the_first_blocker_and_leaves_the_model_alone(kernel):
+    plank = box(
+        "P-2", (400, 20, 400), (0, 160, 0)
+    )  # y 150..170: reached by the cube (y -50..50) at distance 100+
+    model = kernel.build([box("P-1", (100, 100, 100)), plank])
+    assert model.sweep_blocker("P-1", ["P-2"], (0, 1, 0), [1, 50, 120, 500], 1.0) == (
+        "P-2",
+        120,
+    )
+    assert approx3(model.measure("P-1").bbox_min_mm, (-50, -50, -50))
