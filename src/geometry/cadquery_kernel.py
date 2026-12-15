@@ -11,7 +11,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, ParamSpec, TypeVar
 
-from src.domain.models import Part
+from src.domain.models import Joint, Part
 from src.geometry.kernel import GeometryError, KernelUnavailable, Mesh, PartMeasurement
 
 _LOCK = threading.Lock()
@@ -31,17 +31,70 @@ def _locked(fn: Callable[_P, _R]) -> Callable[_P, _R]:
 
 def _build_solid(cq: Any, part: Part) -> Any:
     sx, sy, sz = part.size_mm
-    if part.kind != "box":
+    if part.kind not in ("box", "cylinder", "tapered_leg"):
         raise GeometryError(part.id, f"unsupported kind {part.kind!r}")
     values = [*part.size_mm, *part.position_mm, *part.rotation_deg]
     if not all(math.isfinite(v) for v in values) or min(part.size_mm) <= 0:
         raise GeometryError(part.id, "size must be positive and all numbers finite")
-    solid = cq.Solid.makeBox(sx, sy, sz, pnt=cq.Vector(-sx / 2, -sy / 2, -sz / 2))
+    if part.kind == "cylinder":
+        solid = cq.Solid.makeCylinder(
+            sx / 2, sy, pnt=cq.Vector(0, -sy / 2, 0), dir=cq.Vector(0, 1, 0)
+        )
+    elif part.kind == "tapered_leg":
+        solid = _tapered(cq, sx, sy, sz, part.taper_ratio)
+    else:
+        solid = cq.Solid.makeBox(sx, sy, sz, pnt=cq.Vector(-sx / 2, -sy / 2, -sz / 2))
     # three.js XYZ Euler order = Rx·Ry·Rz about world axes, so Z acts first. Never assume a
     # library Euler convention.
     for axis, angle in zip("zyx", reversed(part.rotation_deg), strict=True):
         solid = solid.rotate((0, 0, 0), _AXES[axis], angle)
     return solid.translate(tuple(part.position_mm))
+
+
+def _tapered(cq: Any, sx: float, sy: float, sz: float, ratio: float) -> Any:
+    """Straight loft: the full section at the top (+y), the section scaled by `ratio` at the bottom."""
+
+    def ring(y: float, k: float) -> Any:
+        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        return cq.Wire.makePolygon(
+            [cq.Vector(cx * sx / 2 * k, y, cz * sz / 2 * k) for cx, cz in corners],
+            close=True,
+        )
+
+    return cq.Solid.makeLoft([ring(-sy / 2, ratio), ring(sy / 2, 1.0)], True)
+
+
+_ACROSS = {
+    "x": ("y", "z"),
+    "y": ("x", "z"),
+    "z": ("x", "y"),
+}  # (width axis, thickness axis)
+
+
+def _joint_tool(cq: Any, joint: Joint) -> Any:
+    """The solid a joint adds or removes: centred at the joint position, `length_mm` long along its axis."""
+    axis = _AXES[joint.axis]
+    start = cq.Vector(*joint.position_mm) - cq.Vector(*axis) * (joint.length_mm / 2)
+    if joint.role == "hole":
+        return cq.Solid.makeCylinder(
+            joint.width_mm / 2, joint.length_mm, pnt=start, dir=cq.Vector(*axis)
+        )
+    thickness = joint.thickness_mm or joint.width_mm
+    extent = {joint.axis: joint.length_mm}
+    extent[_ACROSS[joint.axis][0]] = joint.width_mm
+    extent[_ACROSS[joint.axis][1]] = thickness
+    box = cq.Solid.makeBox(extent["x"], extent["y"], extent["z"])
+    centre = cq.Vector(extent["x"] / 2, extent["y"] / 2, extent["z"] / 2)
+    return box.translate(cq.Vector(*joint.position_mm) - centre)
+
+
+def _apply_joints(cq: Any, solid: Any, part: Part, present: set[str]) -> Any:
+    for joint in part.joints:
+        if joint.with_part not in present:
+            continue  # joint_validity reports it; the build stays all-or-nothing for real faults only
+        tool = _joint_tool(cq, joint)
+        solid = solid.fuse(tool).clean() if joint.role == "tenon" else solid.cut(tool)
+    return solid
 
 
 class _BuiltModel:
@@ -80,13 +133,15 @@ class _BuiltModel:
 
     @_locked
     def contact_area_mm2(self, a: str, b: str, tolerance_mm: float) -> float:
-        # Boxes only: every face is planar, so a face pair is "in contact" when the planes are parallel
+        # Planar faces only (curved ones are ignored): a face pair is "in contact" when the planes are parallel
         # and at most `tolerance_mm` apart; slide one face into the other's plane and intersect them.
         sa, sb = self._get(a), self._get(b)
         total = 0.0
-        for fa in sa.Faces():
+        planar_a = [f for f in sa.Faces() if f.geomType() == "PLANE"]
+        planar_b = [f for f in sb.Faces() if f.geomType() == "PLANE"]
+        for fa in planar_a:
             na = fa.normalAt()
-            for fb in sb.Faces():
+            for fb in planar_b:
                 if abs(na.dot(fb.normalAt())) < 0.9999:
                     continue
                 gap = (fb.Center() - fa.Center()).dot(na)
@@ -125,4 +180,13 @@ class CadQueryKernel:
                 raise GeometryError(
                     part.id, f"kernel failed: {type(exc).__name__}"
                 ) from exc
+        present = {p.id for p in parts}
+        for part in parts:
+            if part.joints:
+                try:
+                    solids[part.id] = _apply_joints(cq, solids[part.id], part, present)
+                except Exception as exc:
+                    raise GeometryError(
+                        part.id, f"joint failed: {type(exc).__name__}"
+                    ) from exc
         return _BuiltModel(solids)

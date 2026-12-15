@@ -10,6 +10,12 @@ from src.store.sqlite import Store
 MUTATING_TOOLS: set[str] = {
     "add_part",
     "remove_part",
+    "move_part",
+    "resize_part",
+    "rename_part",
+    "set_material",
+    "duplicate_part",
+    "add_joint",
     "add_requirement",
     "update_requirement",
     "set_reference_interpretation",

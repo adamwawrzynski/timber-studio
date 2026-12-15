@@ -40,6 +40,12 @@ describe("GlbScene", () => {
     expect(outlined(renderer)).toEqual(["P-003"]);
   });
 
+  it("[WEB-FRONTEND-071.S3] a locked node gets the dashed lock outline", async () => {
+    const noop = () => {};
+    const renderer = await ReactThreeTestRenderer.create(<GlbScene model={model} selectedId={null} onSelect={noop} onClear={noop} lockedIds={new Set(["P-002"])} />);
+    expect(outlined(renderer)).toEqual(["P-002"]);
+  });
+
   it("[WEB-FRONTEND-113.S1] opacity reaches the materials and a non-interactive scene ignores clicks", async () => {
     const onSelect = vi.fn();
     const materials = (r: Renderer) =>

@@ -39,9 +39,10 @@ interface Props {
   rig?: RefObject<RigApi | null>;
   /** Parts panel toggle (Phase 5.1); hidden when absent. */
   onTogglePartsList?: () => void;
-  /** Lock a part (Phase 5.1); the Lock button and `L` exist only when this is supplied. */
-  onToggleLock?: (partId: string) => void;
-  lockedIds?: ReadonlySet<string>;
+  /** Parts the app hides (parts panel eye toggle); the GLB still holds them, so the scene needs the ids too. */
+  alsoHidden?: ReadonlySet<string>;
+  /** Lock / Unlock a part (the new state is passed); the selection-card button and the `L` shortcut exist only when this is supplied. */
+  onToggleLock?: (partId: string, locked: boolean) => void;
 }
 
 export function ViewportControls({ reducedMotion, tool = "select" }: { reducedMotion: boolean; tool?: Tool }) {
@@ -57,7 +58,7 @@ const ORBIT_STEP = 0.15; // radians per arrow press
 const PAN_STEP = 0.1; // fraction of the camera distance
 const FOV = 45;
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, onToggleLock, lockedIds }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock }: Props) {
   const reducedMotion = useReducedMotion();
   const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
   const { to: toLayer, from: fromLayer, progress, tick } = useRevisionTransition(layer, reducedMotion);
@@ -79,8 +80,8 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
   if (isolatedId !== null && selectedId !== isolatedId) setIsolatedId(null); // isolation ends with the selection
 
   const hidden = useMemo<ReadonlySet<string>>(
-    () => (isolatedId ? new Set(to.filter((p) => p.id !== isolatedId).map((p) => p.id)) : hiddenIds),
-    [isolatedId, hiddenIds, to],
+    () => (isolatedId ? new Set(to.filter((p) => p.id !== isolatedId).map((p) => p.id)) : alsoHidden?.size ? new Set([...hiddenIds, ...alsoHidden]) : hiddenIds),
+    [isolatedId, hiddenIds, alsoHidden, to],
   );
   const offsets = useMemo(() => explodeOffsets(to, explode), [to, explode]);
   const visible = to.filter((p) => !hidden.has(p.id));
@@ -93,7 +94,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
   const fit = () => rigRef.current?.fit(selected ? [selected] : visible.length > 0 ? visible : to);
   const view = (name: ViewName) => rigRef.current?.view(name, visible.length > 0 ? visible : to);
   const isolate = () => selected && setIsolatedId(isolatedId === null ? selected.id : null);
-  const lock = onToggleLock && selected ? { locked: lockedIds?.has(selected.id) ?? false, onToggle: () => onToggleLock(selected.id) } : undefined;
+  const toggleLock = onToggleLock && selected ? (locked: boolean) => onToggleLock(selected.id, locked) : undefined;
   const focusPart = (id: string) => {
     const part = to.find((p) => p.id === id);
     if (part) rigRef.current?.focus(part);
@@ -125,7 +126,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
           onClear();
         } else setHiddenIds(new Set());
         return;
-      case "lock": return lock?.onToggle();
+      case "lock": return toggleLock?.(!selected?.locked);
       case "view": return view(action.view);
       case "help": return setHelpOpen(true);
       case "clear":
@@ -144,14 +145,14 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
-      const action = shortcutAction(event.key, { hasLock: lock !== undefined });
+      const action = shortcutAction(event.key, { hasLock: toggleLock !== undefined });
       if (!action || (!shortcutsOn && !ALWAYS_ON.has(action.type))) return;
       event.preventDefault();
       latest.current(action);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [shortcutsOn, lock !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps -- `latest` always holds the current handler
+  }, [shortcutsOn, toggleLock !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps -- `latest` always holds the current handler
 
   // Keyboard equivalents of the pointer gestures, while the viewport itself has focus (not one of its buttons).
   const onRegionKey = (event: KeyboardEvent) => {
@@ -227,7 +228,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
       <ViewControls onView={view} onZoom={(f) => rigRef.current?.zoom(f)} wireframe={wireframe} onWireframe={() => setWireframe((w) => !w)} onShortcuts={() => setHelpOpen(true)} onTogglePartsList={onTogglePartsList} />
       {to.length > 0 && <ExplodeSlider value={explode} onChange={setExplode} reducedMotion={reducedMotion} />}
       <div className="viewport__selection" aria-live="polite">
-        {selected && <SelectionCard part={selected} onClear={onClear} onAsk={onAsk} isolated={isolatedId !== null} onIsolate={isolate} lock={lock} />}
+        {selected && <SelectionCard part={selected} onClear={onClear} onAsk={onAsk} isolated={isolatedId !== null} onIsolate={isolate} onToggleLock={toggleLock} />}
       </div>
       <div role="status" className="viewport__status">
         {isolatedId && <span>{t("selection.isolated", { id: isolatedId })}</span>}

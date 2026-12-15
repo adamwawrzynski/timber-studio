@@ -6,6 +6,9 @@ import type {
   ProjectSummary,
   Revision,
   RunDetail,
+  RevisionDiff,
+  RevisionSummary,
+  RevisionVerification,
   RunSummary,
   VerificationAnswer,
 } from "./types";
@@ -60,3 +63,13 @@ export const getRun = (runId: string) => request<RunDetail>("GET", `/runs/${runI
 export const cancelRun = (runId: string) => request<unknown>("POST", `/runs/${runId}/cancel`);
 export const getVerification = (projectId: string) =>
   request<VerificationAnswer>("GET", `/projects/${projectId}/verification`);
+export const listRevisions = (projectId: string) => request<RevisionSummary[]>("GET", `/projects/${projectId}/revisions`);
+export const restoreRevision = (projectId: string, number: number) =>
+  request<Revision>("POST", `/projects/${projectId}/revisions/${number}/restore`);
+export const getRevisionDiff = (projectId: string, a: number, b: number) =>
+  request<RevisionDiff>("GET", `/projects/${projectId}/revisions/${a}/diff/${b}`);
+export const getRevisionVerification = (projectId: string, number: number) =>
+  request<RevisionVerification>("GET", `/projects/${projectId}/revisions/${number}/verification`);
+export const lockPart = (projectId: string, partId: string, locked: boolean) =>
+  request<Revision>("POST", `/projects/${projectId}/parts/${partId}/lock`, { locked });
+export const answerQuestion = (runId: string, answer: string) => request<unknown>("POST", `/runs/${runId}/answer`, { answer });

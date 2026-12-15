@@ -6,12 +6,17 @@ from fastapi import APIRouter, HTTPException
 from pydantic import ValidationError
 
 from src.store.sqlite import Store
-from src.verify.requirement_staleness import apply_requirement_staleness
 from src.verify.models import VerificationReport, mark_stale
+from src.verify.requirement_staleness import apply_requirement_staleness
 
 
-def latest_report(store: Store, project_id: str) -> VerificationReport | None:
-    """Newest finished `verify_design` step (ok, valid output) over runs newest first; runs no check."""
+def latest_report(
+    store: Store, project_id: str, revision_id: str | None = None
+) -> VerificationReport | None:
+    """Newest finished `verify_design` step (ok, valid output) over runs newest first; runs no check.
+
+    With `revision_id`, only reports bound to that revision count (VERIFY-012).
+    """
     for run in reversed(store.list_runs(project_id)):
         events = store.list_events(run.run_id)
         names = {
@@ -28,9 +33,11 @@ def latest_report(store: Store, project_id: str) -> VerificationReport | None:
             ):
                 continue
             try:
-                return VerificationReport.model_validate(p.output)
+                report = VerificationReport.model_validate(p.output)
             except ValidationError:
                 continue
+            if revision_id is None or report.revision_id == revision_id:
+                return report
     return None
 
 
@@ -51,6 +58,20 @@ def make_verification_router(store: Store) -> APIRouter:
             "revision_number": current.number if current else None,
             "report": report.model_dump(mode="json") if report else None,
             "stale": report.stale if report else False,
+        }
+
+    @router.get("/projects/{project_id}/revisions/{number}/verification")
+    async def get_revision_verification(project_id: str, number: int) -> dict[str, Any]:
+        if store.get_project(project_id) is None:
+            raise HTTPException(404, f"project {project_id} not found")
+        revision = store.get_revision(project_id, number)
+        if revision is None:
+            raise HTTPException(404, f"revision {number} not found")
+        report = latest_report(store, project_id, revision.id)
+        return {
+            "revision_number": number,
+            "report": report.model_dump(mode="json") if report else None,
+            "stale": False,
         }
 
     return router

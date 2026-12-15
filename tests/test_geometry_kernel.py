@@ -71,7 +71,7 @@ def test_rotation_follows_threejs_xyz_euler_order(kernel):
 
 
 @pytest.mark.requirement("GEOMETRY-002.S4")
-@pytest.mark.parametrize("bad", [{"size_mm": [0, 10, 10]}, {"kind": "cylinder"}])
+@pytest.mark.parametrize("bad", [{"size_mm": [0, 10, 10]}, {"kind": "sphere"}])
 def test_unbuildable_part_raises_geometry_error_naming_it(kernel, bad):
     good = box("P-1", (1, 1, 1))
     broken = Part.model_construct(**{**box("P-2", (10, 10, 10)).model_dump(), **bad})

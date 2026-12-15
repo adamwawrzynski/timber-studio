@@ -11,14 +11,15 @@ SCHEMA = "schema_validity"
 GEOMETRY = "geometry_validity"
 INTERFERENCE = "part_interference"
 CONNECTIVITY = "connectivity"
-KERNEL_CHECKS = (GEOMETRY, INTERFERENCE, CONNECTIVITY)
+JOINTS = "joint_validity"
+DIMENSIONS = "external_dimensions"
+STOCK = "stock_fit"
+TOOLS = "tool_access"
+KERNEL_CHECKS = (GEOMETRY, INTERFERENCE, CONNECTIVITY, JOINTS, DIMENSIONS)
+PURE_CHECKS = (STOCK, TOOLS)  # need no kernel, only the part data
 
 # Non-required areas with no data yet (VERIFY-006); the reason keeps a PASS from claiming more than was checked.
-PLACEHOLDERS = (
-    ("external_dimensions", "no requirements are recorded yet"),
-    ("joint_fit", "no joints are modelled yet"),
-    ("structural_analysis", "no analysis exists yet"),
-)
+PLACEHOLDERS = (("structural_analysis", "no analysis exists yet"),)
 
 
 def result(
@@ -39,8 +40,10 @@ def result(
     )
 
 
-def not_evaluated(check_id: str, blocker: str) -> CheckResult:
-    return result(check_id, CheckStatus.NOT_EVALUATED, f"blocked by {blocker}")
+def not_evaluated(check_id: str, blocker: str, required: bool = True) -> CheckResult:
+    return result(
+        check_id, CheckStatus.NOT_EVALUATED, f"blocked by {blocker}", required=required
+    )
 
 
 def placeholders() -> list[CheckResult]:

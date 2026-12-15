@@ -99,3 +99,10 @@ async def test_reads_and_agentic_mode_are_never_blocked() -> None:
         ToolCall("c2", "add_part", LEG),
     )
     assert _statuses(read) == ["ok"] and _statuses(write) == ["ok"]
+
+
+def test_every_furniture_edit_tool_is_guarded() -> None:
+    from src.agent.furniture_tools import furniture_tools
+    from src.settings.autonomy import MUTATING_TOOLS
+
+    assert {t.name for t in furniture_tools()} <= MUTATING_TOOLS
