@@ -280,10 +280,6 @@
   font-family: var(--font-mono);
 }
 
-.step__summary {
-  color: var(--ink-muted);
-}
-
 .step__duration {
   font-family: var(--font-mono);
   font-size: var(--text-meta);

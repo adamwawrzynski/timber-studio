@@ -34,11 +34,11 @@ describe("run card", () => {
     expect(within(header).getByText("2.5 s")).toBeInTheDocument();
     const lines = screen.getAllByRole("button", { name: /add_part/ });
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toHaveTextContent("Added P-001 Leg");
+    expect(lines[0]).not.toHaveTextContent("Added P-001 Leg"); // step output lives in the drawer, not on the line
     expect(lines[0]).toHaveTextContent("7 ms");
     expect(lines[0]).toHaveTextContent("ok");
     expect(lines[0]?.querySelector("svg")).not.toBeNull();
-    expect(lines[1]).toHaveTextContent("Added P-002 Top");
+    expect(lines[1]).not.toHaveTextContent("Added P-002 Top");
   });
 
   it("[WEB-FRONTEND-006.S2] error steps stay expanded as alerts and running steps show a spinner", async () => {
@@ -102,7 +102,7 @@ describe("status badge", () => {
     render(<RunCard run={viewFromEvents("run-1", [started, ...verifyEvents("v1", report)])} number={1} onOpenStep={(s) => opened.push(s.id)} />);
     await expandRuns();
     const line = screen.getByRole("button", { name: /verify_design/ });
-    expect(line).toHaveTextContent("PASS - 4 of 4 required checks passed");
+    expect(line).not.toHaveTextContent("PASS - 4 of 4 required checks passed");
     expect(within(line).getByText("Pass")).toBeInTheDocument();
     line.click();
     expect(opened).toEqual(["v1"]);
