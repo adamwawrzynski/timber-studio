@@ -16,6 +16,7 @@ from src.verify.models import Verdict
 
 logger = logging.getLogger(__name__)
 
+MAX_PLAN_REMINDERS = 2
 Emit = Callable[[str, dict[str, Any]], object]
 
 
@@ -31,12 +32,20 @@ async def run_agent(
     budget: Budget = Budget(),  # noqa: B008 - frozen dataclass
     cancelled: Callable[[], bool] = lambda: False,
     gate: CompletionGate | None = None,
+    plan_check: Callable[[str, str], str | None] | None = None,
 ) -> RunResult:
     registry = {t.name: t for t in tools}
     specs = [t.spec() for t in tools]
     messages = [ChatMessage("user", user_message)]
     usage = {"input_tokens": 0, "output_tokens": 0, "iterations": 0, "tool_calls": 0}
-    counters = {"msg": 0, "step": 0, "revisions": 0, "repairs": 0, "decision": 0}
+    counters = {
+        "msg": 0,
+        "step": 0,
+        "revisions": 0,
+        "repairs": 0,
+        "decision": 0,
+        "plan": 0,
+    }
     result: RunResult | None = None
 
     def finish(status: str, error: str | None = None) -> RunResult:
@@ -102,7 +111,11 @@ async def run_agent(
         usage["tool_calls"] += 1
         tool = registry.get(call.name)
         close = open_step(
-            "ask" if call.name == "ask_user" else "tool",
+            "ask"
+            if call.name == "ask_user"
+            else "plan"
+            if tool and tool.phase == "plan"
+            else "tool",
             call.name,
             call.input,
             phase_of(tool.phase if tool else None),
@@ -183,6 +196,15 @@ async def run_agent(
                 )
             messages.append(ChatMessage("assistant", turn.text, list(turn.tool_calls)))
             if not turn.tool_calls:
+                # Unfinished plan steps send the model back to work (twice at most), before the verification gate.
+                if (
+                    plan_check
+                    and counters["plan"] < MAX_PLAN_REMINDERS
+                    and (open_steps := plan_check(run_id, project_id))
+                ):
+                    counters["plan"] += 1
+                    messages.append(ChatMessage("user", open_steps))
+                    continue
                 if gate is None or counters["revisions"] == 0:
                     return finish("completed")
                 if cancelled():

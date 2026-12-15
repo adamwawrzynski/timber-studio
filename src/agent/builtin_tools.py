@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from src.agent.parts_ops import find
 from src.agent.ports import NewPart
 from src.agent.tools import Tool, ToolContext
 
@@ -32,10 +33,30 @@ def _remove_part(args: _RemovePartInput, ctx: ToolContext) -> dict[str, Any]:
     return {"removed": args.part_id, "revision": revision.number}
 
 
+class _GetJoints(BaseModel):
+    part_id: str | None = None
+
+
 def _get_project_summary(args: _NoInput, ctx: ToolContext) -> dict[str, Any]:
+    fields = {"id", "name", "kind", "size_mm", "position_mm", "rotation_deg", "locked"}
     parts = ctx.project.current_parts()
     return {
-        "parts": [{"id": p.id, "name": p.name, "size_mm": p.size_mm} for p in parts]
+        "parts": [
+            {**p.model_dump(include=fields), "joints": len(p.joints)} for p in parts
+        ]
+    }
+
+
+def _get_joints(args: _GetJoints, ctx: ToolContext) -> dict[str, Any]:
+    parts = ctx.project.current_parts()
+    if args.part_id:
+        parts = [find(parts, args.part_id)]
+    return {
+        "joints": [
+            {"part_id": p.id, **j.model_dump(exclude_none=True)}
+            for p in parts
+            for j in p.joints
+        ]
     }
 
 
@@ -53,6 +74,15 @@ def default_tools() -> list[Tool]:
             "List the parts of the current design.",
             _NoInput,
             _get_project_summary,
+            phase="understand",
+        ),
+        Tool(
+            "get_joints",
+            "List joints (tenons, mortises, dowel/screw holes) with position_mm, axis, width_mm, "
+            "length_mm and the joined part, for one part_id or, if omitted, every part. "
+            "Each joint appears on both parts it joins, with its role there.",
+            _GetJoints,
+            _get_joints,
             phase="understand",
         ),
     ]

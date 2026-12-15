@@ -63,9 +63,9 @@ async def test_get_project_summary_is_read_only() -> None:
         emit=emit,
     )
     assert "revision.created" not in emit.types
-    assert emit.events[1][1]["output"]["parts"] == [
-        {"id": "P-001", "name": "Leg", "size_mm": [40, 750, 40]}
-    ]
+    (part,) = emit.events[1][1]["output"]["parts"]
+    assert part["size_mm"] == [40, 750, 40]
+    assert part["position_mm"] == LEG["position_mm"] and part["joints"] == 0
     assert len(state.revisions) == 1
 
 

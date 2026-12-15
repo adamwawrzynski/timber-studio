@@ -14,6 +14,7 @@ MUTATING_TOOLS: set[str] = {
     "resize_part",
     "rename_part",
     "set_material",
+    "update_part",
     "duplicate_part",
     "add_joint",
     "add_requirement",

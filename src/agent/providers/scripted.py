@@ -33,7 +33,9 @@ class ScriptedProvider:
         return AssistantTurn(turn.text, calls, Usage(input_tokens=10, output_tokens=5))
 
     @classmethod
-    def plant_stand(cls) -> "ScriptedProvider":
+    def plant_stand(cls, planned: bool = False) -> "ScriptedProvider":
+        """`planned`: also use the plan tools, as the app (which requires a plan before editing) does."""
+
         def part(
             name: str, size: list[float], pos: list[float], color: str = "#c9a66b"
         ) -> ToolCall:
@@ -46,8 +48,20 @@ class ScriptedProvider:
             }
             return ToolCall("", "add_part", args)
 
+        def done(step: int) -> list[ToolCall]:
+            if not planned:
+                return []
+            return [ToolCall("", "update_plan_step", {"step": step, "status": "done"})]
+
+        steps = ["Base", "Two uprights", "Three shelves"]
+        plan = (
+            [ToolCall("", "set_plan", {"steps": [{"text": s} for s in steps]})]
+            if planned
+            else []
+        )
+
         def summary(messages: list[ChatMessage]) -> AssistantTurn:
-            n = sum(len(m.tool_results) for m in messages)
+            n = sum("part_id" in r.output for m in messages for r in m.tool_results)
             return AssistantTurn(
                 f"The plant stand is ready: {n} parts, about 100 cm tall."
             )
@@ -56,13 +70,14 @@ class ScriptedProvider:
             [
                 AssistantTurn(
                     "I'll start with the base.",
-                    [part("Base", [300, 20, 300], [0, 10, 0])],
+                    [*plan, part("Base", [300, 20, 300], [0, 10, 0]), *done(1)],
                 ),
                 AssistantTurn(
                     "Now the two uprights.",
                     [
                         part("Upright left", [40, 1000, 40], [-130, 520, 0]),
                         part("Upright right", [40, 1000, 40], [130, 520, 0]),
+                        *done(2),
                     ],
                 ),
                 AssistantTurn(
@@ -70,7 +85,8 @@ class ScriptedProvider:
                     [
                         part(f"Shelf {i}", [300, 20, 250], [0, y, 0], "#e0c48e")
                         for i, y in enumerate((300, 600, 900), 1)
-                    ],
+                    ]
+                    + done(3),
                 ),
                 summary,
                 # Only reached when a completion gate asks for a repair (the shelves cut through the uprights).

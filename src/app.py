@@ -16,6 +16,7 @@ from fastapi import FastAPI
 
 from src.agent.builtin_tools import default_tools
 from src.agent.furniture_tools import furniture_tools
+from src.agent.plan_tools import PlanFlow
 from src.agent.prompts import SYSTEM_PROMPT
 from src.agent.providers.anthropic import DEFAULT_MODEL, AnthropicProvider
 from src.agent.providers.base import LLMProvider
@@ -116,7 +117,7 @@ def create_default_app() -> FastAPI:
     def factory() -> LLMProvider:
         # Built per run from the live settings: a missing key fails the run (ProviderUnavailable), never app startup.
         if settings.provider == "scripted":
-            return ScriptedProvider.plant_stand()
+            return ScriptedProvider.plant_stand(planned=True)
         provider_cls = (
             AnthropicProvider if settings.provider == "anthropic" else OpenAIProvider
         )
@@ -137,17 +138,21 @@ def create_default_app() -> FastAPI:
         threading.Thread(target=_warm_up, args=(kernel,), daemon=True).start()
 
     questions = QuestionBroker()
-    tools = guard_tools(
-        [
-            *default_tools(),
-            *furniture_tools(),
-            ask_user_tool(questions),
-            verify_design_tool(kernel, config),
-            *requirement_tools(store),
-            *reference_tools(store),
-        ],
-        store,
-        settings,
+    plan = PlanFlow(store)
+    tools = plan.guard(
+        guard_tools(
+            [
+                *default_tools(),
+                *furniture_tools(),
+                *plan.tools(),
+                ask_user_tool(questions),
+                verify_design_tool(kernel, config),
+                *requirement_tools(store),
+                *reference_tools(store),
+            ],
+            store,
+            settings,
+        )
     )
     app = create_app(
         db_path=db_path,
@@ -157,6 +162,7 @@ def create_default_app() -> FastAPI:
             tools,
             budget=lambda: Budget(settings.max_iterations, settings.max_tool_calls),
             gate=gate,
+            plan_check=plan.open_steps,
         ),
         kernel=kernel,
         store=store,
