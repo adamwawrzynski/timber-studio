@@ -239,3 +239,32 @@ async def test_update_part_changes_several_fields_in_one_revision() -> None:
     _, bad = await call(state, "update_part", {"part_id": "P-001", "kind": "cylinder"})
     assert empty["status"] == bad["status"] == "error"
     assert len(state.revisions) == n + 1
+
+
+@pytest.mark.anyio
+async def test_get_joints_lists_both_sides_and_filters_by_part() -> None:
+    state = seeded(POST, RAIL)
+    await call(
+        state,
+        "add_joint",
+        {
+            "part_id": "P-001",
+            "with_part": "P-002",
+            "kind": "dowel",
+            "position_mm": [0, 40, 0],
+            "axis": "y",
+            "width_mm": 8,
+            "length_mm": 40,
+        },
+    )
+    n = len(state.revisions)
+    _, all_joints = await call(state, "get_joints", {})
+    _, one = await call(state, "get_joints", {"part_id": "P-002"})
+    _, unknown = await call(state, "get_joints", {"part_id": "P-999"})
+    assert [(j["part_id"], j["role"]) for j in all_joints["output"]["joints"]] == [
+        ("P-001", "hole"),
+        ("P-002", "hole"),
+    ]
+    assert one["output"]["joints"][0]["with_part"] == "P-001"
+    assert one["output"]["joints"][0]["position_mm"] == [0, 40, 0]
+    assert unknown["status"] == "error" and len(state.revisions) == n
