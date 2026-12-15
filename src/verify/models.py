@@ -27,6 +27,9 @@ class CheckResult(BaseModel):
     required: bool
     message: str
     part_ids: list[str] = Field(default_factory=list)
+    requirement_ids: list[str] = Field(
+        default_factory=list
+    )  # REQ-xxx this check depends on
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -42,7 +45,9 @@ class VerificationReport(BaseModel):
 class VerifyConfig(BaseModel):
     interference_tolerance_mm3: float = 1.0
     contact_tolerance_mm: float = 0.5
-    min_contact_area_mm2: float = 100.0  # edge or corner touching must not count as a joint
+    min_contact_area_mm2: float = (
+        100.0  # edge or corner touching must not count as a joint
+    )
 
 
 _UNSETTLED = {CheckStatus.INCONCLUSIVE, CheckStatus.NOT_EVALUATED, CheckStatus.STALE}

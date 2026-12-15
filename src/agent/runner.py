@@ -23,7 +23,7 @@ class RunContextLike(Protocol):
 def make_runner(
     provider_factory: Callable[[], LLMProvider],
     tools: list[Tool],
-    budget: Budget | None = None,
+    budget: Budget | Callable[[], Budget] | None = None,
     gate: CompletionGate | None = None,
 ) -> Callable[[Any], Awaitable[None]]:
     async def runner(ctx: RunContextLike) -> None:
@@ -51,7 +51,8 @@ def make_runner(
             tools=tools,
             project=HandleProjectState(ctx.project),
             emit=ctx.emit,
-            budget=budget or Budget(),
+            budget=(budget() if callable(budget) else budget)
+            or Budget(),  # callable: read live limits per run
             cancelled=ctx.cancelled,
             gate=gate,
         )

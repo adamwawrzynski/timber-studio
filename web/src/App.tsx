@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { RunView, StepView } from "./api/types";
+import { useRef, useState } from "react";
+import type { Config, RunView, StepView } from "./api/types";
 import { BudgetCallout } from "./components/Chat/states/BudgetCallout";
 import { ConnectionLostCallout } from "./components/Chat/states/ConnectionLostCallout";
 import { NoKeyCallout } from "./components/Chat/states/NoKeyCallout";
@@ -13,10 +13,30 @@ import { t } from "./i18n/t";
 import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
-import { getVerification } from "./api/client";
+import { getConfig, getVerification } from "./api/client";
 import { useVerification, type VerificationApi } from "./verification/useVerification";
 import { Viewport } from "./viewport/Viewport";
 import { pruneSelection } from "./viewport/pruneSelection";
+import { ReferencesButton } from "./references/ReferencesButton";
+import { ReferencesPanel } from "./references/ReferencesPanel";
+import { type ReferencesApi, referencesApi } from "./references/api";
+import { useReferences } from "./references/useReferences";
+import { RequirementChips } from "./requirements/RequirementChips";
+import { RequirementsButton } from "./requirements/RequirementsButton";
+import { RequirementsPanel } from "./requirements/RequirementsPanel";
+import { RequirementsToast } from "./requirements/RequirementsToast";
+import { type RequirementsApi, requirementsApi } from "./requirements/api";
+import { useRequirements } from "./requirements/useRequirements";
+import { ApprovalCallout } from "./settings/ApprovalCallout";
+import { BudgetMeter } from "./settings/BudgetMeter";
+import { LiveAgentOffNotice } from "./settings/LiveAgentOffNotice";
+import { SettingsButton } from "./settings/SettingsButton";
+import { SettingsPanel } from "./settings/SettingsPanel";
+import { type SettingsApi, settingsApi } from "./settings/api";
+import { needsApproval } from "./settings/approval";
+import { toolCallsUsed } from "./settings/budget";
+import { raiseLimitThenContinue } from "./settings/raise";
+import { useSettings } from "./settings/useSettings";
 import "./App.css";
 
 /** Live feed of one run: folds the stored events, then follows the SSE stream when the run is still running. */
@@ -35,9 +55,12 @@ interface AppProps {
   projectId?: string;
   useRunFeed?: UseRunFeed;
   verificationApi?: VerificationApi;
+  requirementsApi?: RequirementsApi;
+  referencesApi?: ReferencesApi;
+  settingsApi?: SettingsApi;
 }
 
-export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification }: AppProps) {
+export default function App({ api, storage, projectId, useRunFeed = useStreamFeed, verificationApi = realVerification, requirementsApi: reqApi = requirementsApi, referencesApi: refApi = referencesApi, settingsApi: setApi = settingsApi }: AppProps) {
   const p = useProject(api, storage, projectId);
   const verification = useVerification(verificationApi, p.project?.id ?? null, p.currentRevision?.number ?? null, p.finishedRuns);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -45,6 +68,10 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const [open, setOpen] = useState<{ run: RunView; step: StepView; trigger: HTMLElement } | null>(null);
   const [dismissedBudget, setDismissedBudget] = useState<ReadonlySet<string>>(new Set());
   const [shownProject, setShownProject] = useState<string | null>(null);
+  // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
+  const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings"; opener: HTMLElement | null } | null>(null);
+  const [liveConfig, setLiveConfig] = useState<Config | null>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   if (shownProject !== (p.project?.id ?? null)) {
     // another project is shown: nothing selected, opened or typed belongs to it
     setShownProject(p.project?.id ?? null);
@@ -52,7 +79,18 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
     setDraft(null);
     setOpen(null);
     setDismissedBudget(new Set());
+    setPanel(null);
   }
+
+  const currentId = p.project?.id ?? null;
+  const requirements = useRequirements(reqApi, currentId, p.running);
+  const references = useReferences(refApi, currentId);
+  const settings = useSettings(setApi);
+  const config = liveConfig ?? p.config;
+  const refreshConfig = () => void getConfig().then(setLiveConfig, () => undefined);
+  const closePanel = () => setPanel(null);
+  const lastRunId = p.transcript.filter((i) => i.kind === "run").at(-1)?.runId ?? null;
+  const proposedCount = requirements.requirements.filter((r) => r.status === "proposed").length;
 
   const parts = p.currentRevision?.parts ?? [];
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
@@ -67,6 +105,10 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
     <>
       <ReconnectingBanner streamStatus={feed.streamStatus} />
       <ConnectionLostCallout streamStatus={feed.streamStatus} onRetry={feed.retry ?? (() => {})} onStayOffline={feed.stayOffline ?? (() => {})} />
+      {feed.run.runId === lastRunId && config?.limits && <BudgetMeter used={toolCallsUsed(feed.run)} limit={config.limits.max_tool_calls} />}
+      {feed.run.runId === lastRunId && p.project && config?.autonomy === "ask" && needsApproval(feed.run) && (
+        <ApprovalCallout projectId={p.project.id} api={setApi} onContinue={() => void p.send(t("state.approvedPrompt"), selected ?? undefined)} />
+      )}
       {feed.run.status === "budget_exceeded" && !dismissedBudget.has(feed.run.runId) && (
         <BudgetCallout
           iterations={feed.run.usage?.iterations ?? 0}
@@ -75,7 +117,10 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
           onContinue={() => {
             const request = originalRequest(feed.run.runId);
             dismissBudget(feed.run.runId);
-            void p.send(t("state.continuePrompt", { request }), selected ?? undefined);
+            // "Raise limit" raises the limits in the backend first, then continues in a fresh run
+            void raiseLimitThenContinue(setApi, async () => {
+              await p.send(t("state.continuePrompt", { request }), selected ?? undefined);
+            }).then(refreshConfig);
           }}
         />
       )}
@@ -83,13 +128,52 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   );
 
   return (
-    <div className="workspace">
+    <div className={panel ? "workspace workspace--panel" : "workspace"}>
       <TopBar
         projectName={p.project?.name ?? null}
         revisionNumber={p.currentRevision?.number ?? null}
         verification={verification}
         projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
+        actions={
+          p.project && (
+            <>
+              <RequirementsButton count={proposedCount} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />
+              <ReferencesButton count={references.references.length} onOpen={(opener) => setPanel({ kind: "references", opener })} />
+              <SettingsButton
+                ref={settingsButton}
+                onOpen={() => {
+                  settings.reload();
+                  setPanel({ kind: "settings", opener: settingsButton.current });
+                }}
+              />
+            </>
+          )
+        }
       />
+      {panel && (
+        <div className="workspace__panel">
+          {panel.kind === "requirements" && (
+            <RequirementsPanel requirements={requirements.requirements} actions={requirements.actions} onBack={closePanel} opener={panel.opener} />
+          )}
+          {panel.kind === "references" && p.project && (
+            <ReferencesPanel
+              references={references.references}
+              actions={{ addUrl: references.addUrl, upload: references.upload, remove: references.remove }}
+              imageUrl={(id) => refApi.imageUrl(p.project!.id, id)}
+              onBack={closePanel}
+              opener={panel.opener}
+              error={references.error}
+              busy={references.busy}
+            />
+          )}
+          {panel.kind === "settings" &&
+            (settings.settings ? (
+              <SettingsPanel api={setApi} settings={settings.settings} catalog={settings.catalog} config={config} onBack={closePanel} opener={panel.opener} onChanged={() => { settings.reload(); refreshConfig(); }} />
+            ) : (
+              <p role="status">{t("settings.loading")}</p>
+            ))}
+        </div>
+      )}
       <Chat
         transcript={p.transcript}
         useRunFeed={useRunFeed}
@@ -102,13 +186,16 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
           onStop: p.cancel,
           draft,
           placeholder: p.transcript.length === 0 ? t("composer.placeholder.empty") : undefined,
-          sending: p.sending || composerDisabled(p.config),
+          sending: p.sending || composerDisabled(config),
           running: p.running,
           alert: p.alert,
           chip: selectedPart ? { label: `@${selectedPart.id} ${selectedPart.name}`, onRemove: () => setSelectedId(null) } : null,
         }}
       >
-        <NoKeyCallout config={p.config} />
+        <NoKeyCallout config={config} />
+        <LiveAgentOffNotice config={config} />
+        {p.transcript.length > 0 && <RequirementChips requirements={requirements.requirements} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />}
+        <RequirementsToast message={requirements.toast} />
       </Chat>
       <main>
         <Viewport

@@ -57,7 +57,10 @@ async def test_values_from_dotenv_are_used(
     (tmp_path / ".env").write_text(f"TIMBER_PROVIDER=openai\nOPENAI_API_KEY={KEY}\n")
     async with client_for(create_default_app()) as client:
         response = await client.get("/api/config")
-        assert response.json() == {"provider": "openai", "has_key": True}
+        assert (response.json()["provider"], response.json()["has_key"]) == (
+            "openai",
+            True,
+        )
         assert KEY not in response.text
 
 
@@ -85,10 +88,8 @@ async def test_missing_dotenv_is_fine(
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
     async with client_for(create_default_app()) as client:
-        assert (await client.get("/api/config")).json() == {
-            "provider": "openai",
-            "has_key": False,
-        }
+        config = (await client.get("/api/config")).json()
+        assert (config["provider"], config["has_key"]) == ("openai", False)
 
 
 @pytest.mark.requirement("AGENT-LOOP-050.S4")
@@ -104,10 +105,8 @@ async def test_env_file_override_and_empty_means_unset(
     other.write_text("TIMBER_PROVIDER=openai\nTIMBER_MODEL=\nOPENAI_API_KEY=\n")
     monkeypatch.setenv("TIMBER_ENV_FILE", str(other))
     async with client_for(create_default_app()) as client:
-        assert (await client.get("/api/config")).json() == {
-            "provider": "openai",
-            "has_key": False,
-        }
+        config = (await client.get("/api/config")).json()
+        assert (config["provider"], config["has_key"]) == ("openai", False)
         assert (await _run_started(client))["model"] == "gpt-4.1-mini"
 
 
@@ -119,7 +118,7 @@ def test_budget_limits_are_applied(
     monkeypatch.delenv("TIMBER_MAX_TOOL_CALLS", raising=False)
     captured = _capture_runner(monkeypatch)
     create_default_app()
-    assert captured["budget"] == Budget(max_iterations=3)
+    assert captured["budget"]() == Budget(max_iterations=3)  # read live per run
 
 
 @pytest.mark.requirement("AGENT-LOOP-051.S2")

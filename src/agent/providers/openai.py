@@ -6,7 +6,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from src.agent.providers.base import ProviderUnavailable
+from src.agent.providers.base import ImageResolver, ProviderUnavailable, attached_image
 from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
 
 logger = logging.getLogger(__name__)
@@ -22,8 +22,11 @@ class OpenAIProvider:
         model: str = DEFAULT_MODEL,
         client: Any = None,
         system: str | None = None,
+        vision: bool = False,
+        image_resolver: ImageResolver | None = None,
     ) -> None:
         self.model, self.system = model, system
+        self.vision, self.image_resolver = vision, image_resolver
         if client is None:
             key = api_key or os.environ.get("OPENAI_API_KEY")
             if not key:
@@ -43,7 +46,11 @@ class OpenAIProvider:
         tool_specs: list[ToolSpec],
         on_text: Callable[[str], None] | None = None,
     ) -> AssistantTurn:
-        api_messages = [m for msg in messages for m in _to_api_messages(msg)]
+        api_messages = [
+            m
+            for msg in messages
+            for m in _to_api_messages(msg, self.vision, self.image_resolver)
+        ]
         if self.system:
             api_messages.insert(0, {"role": "system", "content": self.system})
         request: dict[str, Any] = {"model": self.model, "messages": api_messages}
@@ -93,11 +100,13 @@ def _parse_arguments(raw: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _to_api_messages(message: ChatMessage) -> list[dict[str, Any]]:
+def _to_api_messages(
+    message: ChatMessage, vision: bool = False, resolver: ImageResolver | None = None
+) -> list[dict[str, Any]]:
     if message.role == "user":
         return [{"role": "user", "content": message.text}]
     if message.role == "tool":
-        return [
+        api_tool = [
             {
                 "role": "tool",
                 "tool_call_id": r.call_id,
@@ -105,6 +114,29 @@ def _to_api_messages(message: ChatMessage) -> list[dict[str, Any]]:
             }
             for r in message.tool_results
         ]
+        # a tool message cannot carry an image, so it follows as a user message
+        images = [
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{img[0]};base64,{img[1]}"},
+            }
+            for r in message.tool_results
+            if (img := attached_image(r.output, vision, resolver))
+        ]
+        if images:
+            api_tool.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "Image from the reference you just read:",
+                        },
+                        *images,
+                    ],
+                }
+            )
+        return api_tool
     api: dict[str, Any] = {"role": "assistant", "content": message.text or None}
     if message.tool_calls:
         api["tool_calls"] = [

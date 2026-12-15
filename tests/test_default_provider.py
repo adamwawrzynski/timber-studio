@@ -19,7 +19,10 @@ def _bare_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 async def _config() -> dict:
     async with client_for(create_default_app()) as client:
-        return (await client.get("/api/config")).json()
+        config = (await client.get("/api/config")).json()
+    return {
+        k: config[k] for k in ("provider", "has_key")
+    }  # /config gained more keys (SETTINGS-004)
 
 
 @pytest.mark.requirement("AGENT-LOOP-060.S1")

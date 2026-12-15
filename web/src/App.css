@@ -22,3 +22,16 @@
   position: relative;
   min-width: 0;
 }
+
+/* An open panel takes the chat's place; the chat stays mounted (hidden) so its runs keep streaming. */
+.workspace--panel > .chat {
+  display: none;
+}
+
+.workspace > .workspace__panel {
+  grid-area: chat;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
