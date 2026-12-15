@@ -100,8 +100,13 @@ export const en: Record<string, string> = {
 
   "project.defaultName": "Untitled design",
   "run.stepDuration": "{ms} ms",
+  "phase.understand": "Understand",
+  "phase.plan": "Plan",
   "phase.design": "Design",
   "phase.verify": "Verify",
+  "phase.diagnose": "Diagnose",
+  "phase.redesign": "Redesign",
+  "phase.verify_again": "Verify again",
   "phase.steps": "{n} steps",
   "step.openDetails": "Open step details",
   "step.kind.tool": "Tool",

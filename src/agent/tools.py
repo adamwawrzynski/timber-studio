@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from src.agent.ports import ProjectState
 from src.agent.types import ToolSpec
+from src.domain.events import Phase
 from src.domain.models import Revision
 
 
@@ -26,6 +27,8 @@ class Tool:
     description: str
     input_model: type[BaseModel]
     run: Callable[[Any, ToolContext], dict[str, Any] | Awaitable[dict[str, Any]]]
+    # Pins the loop phase of a read-only tool (AGENT-LOOP-100); mutating tools leave it None.
+    phase: Phase | None = None
 
     def spec(self) -> ToolSpec:
         return ToolSpec(

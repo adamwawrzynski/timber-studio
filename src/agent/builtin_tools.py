@@ -53,5 +53,6 @@ def default_tools() -> list[Tool]:
             "List the parts of the current design.",
             _NoInput,
             _get_project_summary,
+            phase="understand",
         ),
     ]

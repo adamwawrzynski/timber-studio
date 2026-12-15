@@ -1,0 +1,314 @@
+{
+ "run_id": "run-2",
+ "project_id": "proj-1",
+ "status": "completed",
+ "events": [
+  {
+   "seq": 1,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:01.000Z",
+   "type": "run.started",
+   "payload": {
+    "user_message_id": "m1",
+    "provider": "scripted",
+    "model": "scripted-1"
+   }
+  },
+  {
+   "seq": 2,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:02.000Z",
+   "type": "decision.recorded",
+   "payload": {
+    "decision_id": "dec-1",
+    "text": "Let me see what the project already holds."
+   }
+  },
+  {
+   "seq": 3,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:03.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-1",
+    "kind": "tool",
+    "name": "get_project_summary",
+    "phase": "understand",
+    "decision_id": "dec-1",
+    "input": {}
+   }
+  },
+  {
+   "seq": 4,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:04.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-1",
+    "status": "ok",
+    "output": {
+     "parts": []
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": null
+   }
+  },
+  {
+   "seq": 5,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:05.000Z",
+   "type": "decision.recorded",
+   "payload": {
+    "decision_id": "dec-2",
+    "text": "A base first. Legs come next."
+   }
+  },
+  {
+   "seq": 6,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:06.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-2",
+    "kind": "tool",
+    "name": "add_part",
+    "phase": "design",
+    "decision_id": "dec-2",
+    "input": {
+     "name": "Base"
+    }
+   }
+  },
+  {
+   "seq": 7,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:07.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-2",
+    "status": "ok",
+    "output": {
+     "part_id": "P-001",
+     "summary": "Added P-001 Base"
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": "rev-1"
+   }
+  },
+  {
+   "seq": 8,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:08.000Z",
+   "type": "revision.created",
+   "payload": {
+    "revision_id": "rev-1",
+    "number": 1,
+    "summary": "Add Base",
+    "step_id": "step-2",
+    "parts_changed": [
+     "P-001"
+    ]
+   }
+  },
+  {
+   "seq": 9,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:09.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-3",
+    "kind": "check",
+    "name": "verify_design",
+    "phase": "verify",
+    "decision_id": null,
+    "input": {}
+   }
+  },
+  {
+   "seq": 10,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:10.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-3",
+    "status": "ok",
+    "output": {
+     "summary": "1 check failed"
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": "rev-1"
+   }
+  },
+  {
+   "seq": 11,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:11.000Z",
+   "type": "decision.recorded",
+   "payload": {
+    "decision_id": "dec-3",
+    "text": "The check failed. I will look at the parts."
+   }
+  },
+  {
+   "seq": 12,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:12.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-4",
+    "kind": "tool",
+    "name": "get_project_summary",
+    "phase": "diagnose",
+    "decision_id": "dec-3",
+    "input": {}
+   }
+  },
+  {
+   "seq": 13,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:13.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-4",
+    "status": "ok",
+    "output": {
+     "parts": [
+      {
+       "id": "P-001"
+      }
+     ]
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": null
+   }
+  },
+  {
+   "seq": 14,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:14.000Z",
+   "type": "decision.recorded",
+   "payload": {
+    "decision_id": "dec-4",
+    "text": "Move the base down."
+   }
+  },
+  {
+   "seq": 15,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:15.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-5",
+    "kind": "tool",
+    "name": "add_part",
+    "phase": "redesign",
+    "decision_id": "dec-4",
+    "input": {
+     "name": "Leg"
+    }
+   }
+  },
+  {
+   "seq": 16,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:16.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-5",
+    "status": "ok",
+    "output": {
+     "part_id": "P-002",
+     "summary": "Added P-002 Leg"
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": "rev-2"
+   }
+  },
+  {
+   "seq": 17,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:17.000Z",
+   "type": "revision.created",
+   "payload": {
+    "revision_id": "rev-2",
+    "number": 2,
+    "summary": "Add Leg",
+    "step_id": "step-5",
+    "parts_changed": [
+     "P-002"
+    ]
+   }
+  },
+  {
+   "seq": 18,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:18.000Z",
+   "type": "step.started",
+   "payload": {
+    "step_id": "step-6",
+    "kind": "check",
+    "name": "verify_design",
+    "phase": "verify_again",
+    "decision_id": null,
+    "input": {}
+   }
+  },
+  {
+   "seq": 19,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:19.000Z",
+   "type": "step.finished",
+   "payload": {
+    "step_id": "step-6",
+    "status": "ok",
+    "output": {
+     "summary": "all checks passed"
+    },
+    "duration_ms": 12,
+    "error": null,
+    "revision_id": "rev-2"
+   }
+  },
+  {
+   "seq": 20,
+   "run_id": "run-2",
+   "project_id": "proj-1",
+   "ts": "2026-12-14T10:00:20.000Z",
+   "type": "run.finished",
+   "payload": {
+    "status": "completed",
+    "error": null,
+    "usage": {
+     "input_tokens": 100,
+     "output_tokens": 40,
+     "iterations": 4,
+     "tool_calls": 3
+    }
+   }
+  }
+ ]
+}

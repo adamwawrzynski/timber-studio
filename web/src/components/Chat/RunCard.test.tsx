@@ -135,4 +135,24 @@ describe("status badge", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("RuntimeError");
     expect(running).toHaveTextContent("running");
   });
+
+  it("[WEB-FRONTEND-101.S1] groups consecutive steps by their recorded phase, in order", async () => {
+    await card(fixtures.run.phases.events);
+    const headers = Array.from(document.querySelectorAll(".phase__name")).map((n) => n.textContent);
+    expect(headers).toEqual(["1 Understand", "2 Design", "3 Verify", "4 Diagnose", "5 Redesign", "6 Verify again"]);
+  });
+
+  it("[WEB-FRONTEND-101.S2] steps without a phase fall back to Design and Verify", async () => {
+    await card(fixtures.run.success.events);
+    expect(Array.from(document.querySelectorAll(".phase__name")).map((n) => n.textContent)).toEqual(["1 Design"]);
+    const withCheck = [
+      ...twoSteps.slice(0, 3),
+      ev(4, 30, { type: "step.started", payload: { step_id: "step-2", kind: "check", name: "verify_design", phase: null, input: {} } }),
+      ev(5, 40, { type: "step.finished", payload: { step_id: "step-2", status: "ok", output: {}, duration_ms: 9, error: null } }),
+      ev(6, 2500, twoSteps[5]!),
+    ].map((e, i) => (i === 5 ? { ...(e as AgentEvent), ...(twoSteps[5] as object), seq: 6 } : e)) as AgentEvent[];
+    document.body.innerHTML = "";
+    await card(withCheck);
+    expect(Array.from(document.querySelectorAll(".phase__name")).map((n) => n.textContent)).toEqual(["1 Design", "2 Verify"]);
+  });
 });
