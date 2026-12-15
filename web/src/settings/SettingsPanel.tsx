@@ -26,6 +26,8 @@ export function SettingsPanel({ api, settings, catalog, config, onBack, opener, 
   const [model, setModel] = useState(settings.model);
   const [maxIterations, setMaxIterations] = useState(String(settings.max_iterations));
   const [maxToolCalls, setMaxToolCalls] = useState(String(settings.max_tool_calls));
+  const [maxContextTurns, setMaxContextTurns] = useState(String(settings.max_context_turns));
+  const [maxContextTokens, setMaxContextTokens] = useState(String(settings.max_context_tokens));
   const [autonomy, setAutonomy] = useState(settings.autonomy);
   const [detail, setDetail] = useState(settings.detail_level);
   const [key, setKey] = useState("");
@@ -44,6 +46,8 @@ export function SettingsPanel({ api, settings, catalog, config, onBack, opener, 
 
   const iterations = Number.parseInt(maxIterations, 10);
   const toolCalls = Number.parseInt(maxToolCalls, 10);
+  const contextTurns = Number.parseInt(maxContextTurns, 10);
+  const contextTokens = Number.parseInt(maxContextTokens, 10);
   const changes = (): SettingsPatch => {
     const diff: SettingsPatch = {};
     if (provider !== settings.provider) diff.provider = provider as Provider;
@@ -51,6 +55,8 @@ export function SettingsPanel({ api, settings, catalog, config, onBack, opener, 
     // shortcut: a blank or invalid number is ignored (the backend still bounds 1..ceiling with a 422)
     if (Number.isFinite(iterations) && iterations !== settings.max_iterations) diff.max_iterations = iterations;
     if (Number.isFinite(toolCalls) && toolCalls !== settings.max_tool_calls) diff.max_tool_calls = toolCalls;
+    if (Number.isFinite(contextTurns) && contextTurns !== settings.max_context_turns) diff.max_context_turns = contextTurns;
+    if (Number.isFinite(contextTokens) && contextTokens !== settings.max_context_tokens) diff.max_context_tokens = contextTokens;
     if (autonomy !== settings.autonomy) diff.autonomy = autonomy;
     if (detail !== settings.detail_level) diff.detail_level = detail;
     return diff;
@@ -173,6 +179,21 @@ export function SettingsPanel({ api, settings, catalog, config, onBack, opener, 
           </div>
         </div>
         {info && <p className="settings-panel__hint">{t("settings.estimate", { cost: ((Number.isFinite(iterations) ? iterations : 0) * info.approx_usd_per_iteration).toFixed(2) })}</p>}
+      </fieldset>
+
+      <fieldset className="settings-panel__group">
+        <legend className="settings-panel__label">{t("settings.context")}</legend>
+        <div className="settings-panel__row">
+          <div className="settings-panel__field">
+            <label htmlFor="settings-context-turns">{t("settings.maxContextTurns")}</label>
+            <input id="settings-context-turns" className="settings-panel__control" type="number" min={1} max={settings.ceilings.max_context_turns} value={maxContextTurns} onChange={(e) => setMaxContextTurns(e.target.value)} />
+          </div>
+          <div className="settings-panel__field">
+            <label htmlFor="settings-context-tokens">{t("settings.maxContextTokens")}</label>
+            <input id="settings-context-tokens" className="settings-panel__control" type="number" min={1000} step={1000} max={settings.ceilings.max_context_tokens} value={maxContextTokens} onChange={(e) => setMaxContextTokens(e.target.value)} />
+          </div>
+        </div>
+        <p className="settings-panel__hint">{t("settings.contextHint")}</p>
       </fieldset>
 
       <fieldset className="settings-panel__group">

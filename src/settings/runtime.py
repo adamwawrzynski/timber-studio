@@ -9,13 +9,20 @@ from src.settings import catalog
 from src.store.settings import SettingsStore
 
 PROVIDERS = ("anthropic", "openai")
-CEILINGS = {"max_iterations": 64, "max_tool_calls": 200}
+CEILINGS = {
+    "max_iterations": 64,
+    "max_tool_calls": 200,
+    "max_context_turns": 64,
+    "max_context_tokens": 1_000_000,
+}
 KEY_PREFIX = {"anthropic": "sk-ant-", "openai": "sk-"}
 PERSISTED = (
     "provider",
     "model",
     "max_iterations",
     "max_tool_calls",
+    "max_context_turns",
+    "max_context_tokens",
     "autonomy",
     "detail_level",
 )
@@ -38,6 +45,12 @@ class SettingsPatch(BaseModel):
     )
     max_tool_calls: int | None = Field(
         default=None, ge=1, le=CEILINGS["max_tool_calls"]
+    )
+    max_context_turns: int | None = Field(
+        default=None, ge=1, le=CEILINGS["max_context_turns"]
+    )
+    max_context_tokens: int | None = Field(
+        default=None, ge=1000, le=CEILINGS["max_context_tokens"]
     )
     autonomy: Literal["agentic", "ask"] | None = None
     detail_level: Literal["basic", "advanced", "developer"] | None = None
@@ -76,6 +89,8 @@ def settings_view(s: Settings) -> dict[str, Any]:
         "model": s.model,
         "max_iterations": s.max_iterations,
         "max_tool_calls": s.max_tool_calls,
+        "max_context_turns": s.max_context_turns,
+        "max_context_tokens": s.max_context_tokens,
         "autonomy": s.autonomy,
         "detail_level": s.detail_level,
         "keys": {p: key_source(s, p) for p in PROVIDERS},

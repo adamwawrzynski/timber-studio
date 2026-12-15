@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from src.agent.context import trim_history
 from src.agent.ports import CompletionGate, GateOutcome, ProjectState
 from src.agent.providers.base import LLMProvider
 from src.agent.tools import Tool, ToolContext
@@ -45,6 +46,8 @@ async def run_agent(
         "repairs": 0,
         "decision": 0,
         "plan": 0,
+        "trimmed_at": 0,  # iteration of the last trim
+        "prompt_tokens": 0,  # prompt size of the last provider call (stale after a trim)
     }
     result: RunResult | None = None
 
@@ -173,6 +176,14 @@ async def run_agent(
             if usage["iterations"] >= budget.max_iterations:
                 return finish("budget_exceeded")
             usage["iterations"] += 1
+            # Trim in one go, then leave the prefix alone until the next limit, so the provider's prompt cache stays warm.
+            if (
+                usage["iterations"] - counters["trimmed_at"] > budget.max_context_turns
+                or counters["prompt_tokens"] >= budget.max_context_tokens
+            ):
+                trim_history(messages)
+                counters["trimmed_at"] = usage["iterations"] - 1
+                counters["prompt_tokens"] = 0
             chunks: list[str] = []
             message_id = f"msg-{counters['msg'] + 1}"
 
@@ -185,6 +196,7 @@ async def run_agent(
             logger.info("run %s: provider turn %d", run_id, usage["iterations"])
             turn = await provider.complete(messages, specs, on_text)
             usage["input_tokens"] += turn.usage.input_tokens
+            counters["prompt_tokens"] = turn.usage.input_tokens
             usage["output_tokens"] += turn.usage.output_tokens
             if turn.text:
                 counters["msg"] += 1

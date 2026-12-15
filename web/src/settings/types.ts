@@ -7,11 +7,13 @@ export interface RuntimeSettings {
   model: string;
   max_iterations: number;
   max_tool_calls: number;
+  max_context_turns: number;
+  max_context_tokens: number;
   autonomy: "agentic" | "ask";
   detail_level: "basic" | "advanced" | "developer";
   keys: Record<Provider, KeySource>;
   key_status: string;
-  ceilings: { max_iterations: number; max_tool_calls: number };
+  ceilings: { max_iterations: number; max_tool_calls: number; max_context_turns: number; max_context_tokens: number };
 }
 
 export interface ModelInfo {
@@ -29,4 +31,4 @@ export interface ModelCatalog {
 
 export type TestResult = { ok: true } | { ok: false; reason: "no_key" | "invalid_key" | "model_not_found" | "unreachable" | "unavailable" };
 
-export type SettingsPatch = Partial<Pick<RuntimeSettings, "provider" | "model" | "max_iterations" | "max_tool_calls" | "autonomy" | "detail_level">>;
+export type SettingsPatch = Partial<Pick<RuntimeSettings, "provider" | "model" | "max_iterations" | "max_tool_calls" | "max_context_turns" | "max_context_tokens" | "autonomy" | "detail_level">>;

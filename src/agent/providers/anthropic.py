@@ -9,6 +9,18 @@ from src.agent.providers.base import ImageResolver, ProviderUnavailable, attache
 from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
+_CACHE = {"type": "ephemeral"}
+
+
+def _cache_last_block(message: dict[str, Any]) -> None:
+    """Mark the last content block of a user/tool message as a cache breakpoint (in place)."""
+    content = message["content"]
+    if isinstance(content, str):
+        message["content"] = [
+            {"type": "text", "text": content, "cache_control": _CACHE}
+        ]
+    elif content:
+        content[-1] = {**content[-1], "cache_control": _CACHE}
 
 
 class AnthropicProvider:
@@ -44,23 +56,31 @@ class AnthropicProvider:
         tool_specs: list[ToolSpec],
         on_text: Callable[[str], None] | None = None,
     ) -> AssistantTurn:
+        api_messages = [
+            _to_api_message(m, self.vision, self.image_resolver) for m in messages
+        ]
+        tools = [
+            {
+                "name": s.name,
+                "description": s.description,
+                "input_schema": s.input_schema,
+            }
+            for s in tool_specs
+        ]
+        # Prompt caching: three breakpoints (tool definitions, system prompt, newest message) of the four allowed.
+        if tools:
+            tools[-1]["cache_control"] = _CACHE
+        _cache_last_block(api_messages[-1])
         request: dict[str, Any] = {
             "model": self.model,
             "max_tokens": self.max_tokens,
-            "messages": [
-                _to_api_message(m, self.vision, self.image_resolver) for m in messages
-            ],
-            "tools": [
-                {
-                    "name": s.name,
-                    "description": s.description,
-                    "input_schema": s.input_schema,
-                }
-                for s in tool_specs
-            ],
+            "messages": api_messages,
+            "tools": tools,
         }
         if self.system:
-            request["system"] = self.system
+            request["system"] = [
+                {"type": "text", "text": self.system, "cache_control": _CACHE}
+            ]
         response = await self._client.messages.create(**request)
         text = "".join(b.text for b in response.content if b.type == "text")
         calls = [
@@ -71,8 +91,14 @@ class AnthropicProvider:
         # shortcut: one delta per turn, upgrade to the SDK stream when latency matters
         if text and on_text:
             on_text(text)
-        usage = Usage(response.usage.input_tokens, response.usage.output_tokens)
-        return AssistantTurn(text, calls, usage)
+        u = response.usage
+        # input_tokens excludes cached tokens; the loop needs the whole prompt size
+        prompt = (
+            u.input_tokens
+            + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+            + (getattr(u, "cache_read_input_tokens", 0) or 0)
+        )
+        return AssistantTurn(text, calls, Usage(prompt, u.output_tokens))
 
 
 def _to_api_message(

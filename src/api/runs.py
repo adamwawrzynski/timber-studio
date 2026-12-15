@@ -21,6 +21,8 @@ class Settings:
     max_tool_calls: int = (
         40  # a fully fastened design needs about one add_joint call per touching pair
     )
+    max_context_turns: int = 8
+    max_context_tokens: int = 60_000
     autonomy: Literal["agentic", "ask"] = "agentic"
     detail_level: Literal["basic", "advanced", "developer"] = "basic"
     live_agent: bool = True

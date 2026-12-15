@@ -27,11 +27,18 @@ async def test_defaults_and_shape(tmp_path) -> None:
         "model": "m",
         "max_iterations": 8,
         "max_tool_calls": 40,
+        "max_context_turns": 8,
+        "max_context_tokens": 60000,
         "autonomy": "agentic",
         "detail_level": "basic",
         "keys": {"anthropic": "none", "openai": "none"},
         "key_status": "unverified",
-        "ceilings": {"max_iterations": 64, "max_tool_calls": 200},
+        "ceilings": {
+            "max_iterations": 64,
+            "max_tool_calls": 200,
+            "max_context_turns": 64,
+            "max_context_tokens": 1000000,
+        },
     }
 
 
