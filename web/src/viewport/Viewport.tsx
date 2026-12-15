@@ -43,6 +43,8 @@ interface Props {
   alsoHidden?: ReadonlySet<string>;
   /** Lock / Unlock a part (the new state is passed); the selection-card button and the `L` shortcut exist only when this is supplied. */
   onToggleLock?: (partId: string, locked: boolean) => void;
+  /** Bumped by the app (top-bar menu "Shortcuts") to open the shortcuts help. */
+  helpRequest?: number;
 }
 
 export function ViewportControls({ reducedMotion, tool = "select" }: { reducedMotion: boolean; tool?: Tool }) {
@@ -58,7 +60,7 @@ const ORBIT_STEP = 0.15; // radians per arrow press
 const PAN_STEP = 0.1; // fraction of the camera distance
 const FOV = 45;
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0 }: Props) {
   const reducedMotion = useReducedMotion();
   const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
   const { to: toLayer, from: fromLayer, progress, tick } = useRevisionTransition(layer, reducedMotion);
@@ -73,6 +75,11 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
   const [isolatedId, setIsolatedId] = useState<string | null>(null);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const [helpOpen, setHelpOpen] = useState(false);
+  const [seenHelpRequest, setSeenHelpRequest] = useState(helpRequest);
+  if (seenHelpRequest !== helpRequest) {
+    setSeenHelpRequest(helpRequest);
+    setHelpOpen(true);
+  }
   const [shortcutsOn, setShortcutsOn] = useShortcutsPref();
   const [points, setPoints] = useState<Vec3[]>([]);
   const [gap, setGap] = useState<{ a: string; b: string } | null>(null);

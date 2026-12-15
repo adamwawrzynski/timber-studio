@@ -21,6 +21,8 @@ import { suggestLocks } from "./parts/suggestLocks";
 import type { RevisionsApi } from "./revisions/RevisionPopover";
 import { useVerification, type VerificationApi } from "./verification/useVerification";
 import { Viewport } from "./viewport/Viewport";
+import { ExportButton } from "./menu/ExportButton";
+import type { MenuItem } from "./menu/MoreMenu";
 import { pruneSelection } from "./viewport/pruneSelection";
 import { ReferencesButton } from "./references/ReferencesButton";
 import { ReferencesPanel } from "./references/ReferencesPanel";
@@ -84,6 +86,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const [shownProject, setShownProject] = useState<string | null>(null);
   // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
   const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings"; opener: HTMLElement | null } | null>(null);
+  const [helpRequest, setHelpRequest] = useState(0);
   const [liveConfig, setLiveConfig] = useState<Config | null>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   if (shownProject !== (p.project?.id ?? null)) {
@@ -109,6 +112,25 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const closePanel = () => setPanel(null);
   const lastRunId = p.transcript.filter((i) => i.kind === "run").at(-1)?.runId ?? null;
   const proposedCount = requirements.requirements.filter((r) => r.status === "proposed").length;
+
+  // The `⋯` menu: an entry exists only when its destination does (Trace, Inspector and Compare add theirs with their changes).
+  const opener = () => document.activeElement as HTMLElement | null; // the menu returns focus to its button before selecting
+  const menuItems: MenuItem[] = p.project
+    ? [
+        { id: "requirements", label: t("menu.requirements"), onSelect: () => setPanel({ kind: "requirements", opener: opener() }) },
+        { id: "references", label: t("menu.references"), onSelect: () => setPanel({ kind: "references", opener: opener() }) },
+        { id: "parts", label: t("menu.parts"), onSelect: () => setPartsOpen(true) },
+        { id: "shortcuts", label: t("menu.shortcuts"), onSelect: () => setHelpRequest((n) => n + 1) },
+        {
+          id: "settings",
+          label: t("menu.settings"),
+          onSelect: () => {
+            settings.reload();
+            setPanel({ kind: "settings", opener: opener() });
+          },
+        },
+      ]
+    : [];
 
   const parts = p.currentRevision?.parts ?? [];
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
@@ -165,6 +187,8 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         verification={verification}
         revisions={p.project ? { api: actionsApi, projectId: p.project.id, onRestored: p.adoptRevision } : undefined}
         projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
+        menuItems={menuItems}
+        exporter={p.project && p.currentRevision && <ExportButton projectId={p.project.id} projectName={p.project.name} revisionNumber={p.currentRevision.number} verification={verification} />}
         actions={
           p.project && (
             <>
@@ -250,6 +274,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
           alsoHidden={hiddenIds}
           projectId={p.project?.id}
           revisionNumber={p.currentRevision?.number}
+          helpRequest={helpRequest}
           onTogglePartsList={() => setPartsOpen((o) => !o)}
           selectedId={selected}
           onSelect={setSelectedId}
