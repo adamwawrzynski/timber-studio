@@ -86,7 +86,9 @@ async def test_tool_call_is_bracketed_by_started_and_finished() -> None:
     started, finished = emit.events[0][1], emit.events[1][1]
     assert started["kind"] == "tool"
     assert started["name"] == "get_project_summary"
-    assert started["phase"] is None
+    assert (
+        started["phase"] == "design"
+    )  # AGENT-LOOP-100: this test tool has no phase hint
     assert started["step_id"] == finished["step_id"] == "step-1"
     assert finished["status"] == "ok"
     assert finished["output"] == {"parts": 0}

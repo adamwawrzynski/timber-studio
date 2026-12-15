@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fixtures } from "../api/fixtures";
 import type { AgentEvent } from "../api/types";
+import { groupPhases } from "../components/Chat/format";
 import { foldEvents, initialRunState, reduce, runDurationMs } from "./runReducer";
 
-const { success, errorStep, budgetExceeded } = fixtures.run;
+const { success, errorStep, budgetExceeded, phases } = fixtures.run;
 
 describe("runReducer", () => {
   it("[WEB-FRONTEND-005.S1] step goes from running to error with output, error text and duration", () => {
@@ -54,5 +55,27 @@ describe("runReducer", () => {
     expect(runDurationMs(run)).toBe(
       Date.parse(budgetExceeded.events.at(-1)!.ts) - Date.parse(budgetExceeded.events[0]!.ts),
     );
+  });
+
+  it("[WEB-FRONTEND-100.S1] decision and revision links are folded", () => {
+    const run = foldEvents(phases.run_id, phases.events);
+    expect(run.decisions["dec-2"]).toEqual({ id: "dec-2", text: "A base first. Legs come next." });
+    expect(run.steps[1]).toMatchObject({ id: "step-2", phase: "design", decisionId: "dec-2", revisionId: "rev-1" });
+    expect(run.steps[0]).toMatchObject({ phase: "understand", revisionId: null });
+    expect(run.steps[2]).toMatchObject({ kind: "check", decisionId: null, revisionId: "rev-1" });
+  });
+
+  it("[WEB-FRONTEND-100.S2] runs stored without the new fields fold unchanged", () => {
+    const run = foldEvents(success.run_id, success.events);
+    expect(run.decisions).toEqual({});
+    expect(run.steps).toHaveLength(1);
+    expect(run.steps[0]).toMatchObject({ phase: null, decisionId: null, revisionId: null });
+  });
+
+  it("[WEB-FRONTEND-100.S3] folding a stored run twice gives the same view and phase grouping", () => {
+    const a = foldEvents(phases.run_id, phases.events);
+    const b = foldEvents(phases.run_id, structuredClone(phases.events));
+    expect(b).toEqual(a);
+    expect(groupPhases(a.steps).map((p) => p.key)).toEqual(groupPhases(b.steps).map((p) => p.key));
   });
 });

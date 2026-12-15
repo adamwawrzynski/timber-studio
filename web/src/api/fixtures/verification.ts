@@ -25,6 +25,8 @@ export const verifyStep = (overrides: Partial<StepView> = {}): StepView => {
     kind: "check",
     name: "verify_design",
     phase: null,
+    decisionId: null,
+    revisionId: null,
     input: {},
     output,
     error: null,

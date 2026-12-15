@@ -7,6 +7,9 @@ from pydantic import BaseModel, SerializeAsAny, model_validator
 
 StepKind = Literal["tool", "skill", "code", "check", "plan", "ask"]
 StepStatus = Literal["ok", "error"]
+Phase = Literal[
+    "understand", "plan", "design", "verify", "diagnose", "redesign", "verify_again"
+]
 RunStatus = Literal["completed", "failed", "cancelled", "budget_exceeded"]
 
 
@@ -34,8 +37,14 @@ class StepStartedPayload(_Payload):
     step_id: str
     kind: StepKind
     name: str
-    phase: str | None
+    phase: Phase | None
     input: dict[str, Any]
+    decision_id: str | None = None  # absent in events stored before UI v2
+
+
+class DecisionRecordedPayload(_Payload):
+    decision_id: str
+    text: str
 
 
 class StepFinishedPayload(_Payload):
@@ -44,6 +53,7 @@ class StepFinishedPayload(_Payload):
     output: dict[str, Any]
     duration_ms: int
     error: str | None
+    revision_id: str | None = None  # absent in events stored before UI v2
 
 
 class RevisionCreatedPayload(_Payload):
@@ -74,6 +84,7 @@ EVENT_PAYLOADS: dict[str, type[BaseModel]] = {
     "step.started": StepStartedPayload,
     "step.finished": StepFinishedPayload,
     "revision.created": RevisionCreatedPayload,
+    "decision.recorded": DecisionRecordedPayload,
     "run.finished": RunFinishedPayload,
 }
 
@@ -90,6 +101,7 @@ class AgentEvent(BaseModel):
         "step.started",
         "step.finished",
         "revision.created",
+        "decision.recorded",
         "run.finished",
     ]
     payload: SerializeAsAny[BaseModel]

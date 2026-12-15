@@ -75,6 +75,7 @@ export interface Config {
 
 export type StepKind = "tool" | "skill" | "code" | "check" | "plan" | "ask";
 export type StepStatus = "ok" | "error";
+export type Phase = "understand" | "plan" | "design" | "verify" | "diagnose" | "redesign" | "verify_again";
 export type FinishStatus = Exclude<RunStatus, "running">;
 
 export interface Usage {
@@ -98,8 +99,17 @@ export type AgentEvent = EventBase &
     | { type: "assistant.message"; payload: { message_id: string; text: string } }
     | {
         type: "step.started";
-        payload: { step_id: string; kind: StepKind; name: string; phase: string | null; input: Record<string, unknown> };
+        payload: {
+          step_id: string;
+          kind: StepKind;
+          name: string;
+          phase: Phase | null;
+          /** Absent in runs stored before UI v2. */
+          decision_id?: string | null;
+          input: Record<string, unknown>;
+        };
       }
+    | { type: "decision.recorded"; payload: { decision_id: string; text: string } }
     | {
         type: "step.finished";
         payload: {
@@ -108,6 +118,8 @@ export type AgentEvent = EventBase &
           output: Record<string, unknown>;
           duration_ms: number;
           error: string | null;
+          /** The revision the step created or checked; absent in runs stored before UI v2. */
+          revision_id?: string | null;
         };
       }
     | {
@@ -152,7 +164,9 @@ export interface StepView {
   id: string;
   kind: StepKind;
   name: string;
-  phase: string | null;
+  phase: Phase | null;
+  decisionId: string | null;
+  revisionId: string | null;
   input: Record<string, unknown>;
   output: Record<string, unknown> | null;
   error: string | null;
@@ -169,6 +183,8 @@ export interface RunView {
   messages: Record<string, { text: string; final: boolean }>;
   messageOrder: string[];
   revisions: { id: string; number: number; summary: string; stepId: string; partsChanged: string[] }[];
+  /** Recorded "why" of tool calls, by decision id (`decision.recorded`). */
+  decisions: Record<string, { id: string; text: string }>;
   usage: Usage | null;
   lastSeq: number;
   startedAt: string | null;

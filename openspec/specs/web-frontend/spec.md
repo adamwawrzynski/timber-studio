@@ -82,7 +82,7 @@ The app SHALL read run events from `GET /api/runs/{run_id}/events` using `fetch`
 - **THEN** the client fetches `GET /api/runs/{run_id}` and rebuilds the run view from the returned `events`
 
 ### Requirement: WEB-FRONTEND-005 — Run view-model reducer
-A pure reducer SHALL fold `AgentEvent`s into a Run view-model holding: status, provider and model, steps (id, kind, name, phase, input, output, error, status, duration), assistant text per message id, created revisions, usage, last processed `seq`, start and finish timestamps. Events whose `seq` is not greater than the last processed one MUST be ignored. Unknown event types MUST be ignored without throwing.
+A pure reducer SHALL fold `AgentEvent`s into a Run view-model holding: status, provider and model, steps (id, kind, name, phase, input, output, error, status, duration), assistant text per message id, created revisions, recorded decisions (`decision.recorded`, WEB-FRONTEND-100), per-step `decisionId` and `revisionId`, usage, last processed `seq`, start and finish timestamps. Events whose `seq` is not greater than the last processed one MUST be ignored. Unknown event types (anything the reducer does not list here) MUST be ignored without throwing.
 
 #### Scenario: WEB-FRONTEND-005.S1 — Step lifecycle
 - **WHEN** `step.started` and then `step.finished` (status `error`, error "bad input") arrive for the same `step_id`
@@ -101,7 +101,7 @@ A pure reducer SHALL fold `AgentEvent`s into a Run view-model holding: status, p
 - **THEN** the view-model status is `budget_exceeded`, usage is stored and the finish timestamp is set
 
 ### Requirement: WEB-FRONTEND-006 — Run card
-Each run SHALL appear in the chat as a "Run #N" card, where N is the 1-based position of the run in the project's runs list (`GET /api/projects/{id}/runs`, oldest first); a run started in this session gets the next number. The header SHALL show the run number, a status label and the duration. Every step SHALL be a line showing the tool name in monospace, a short result and its duration, with a status indicator made of a shape icon and a text label. A step with status `error` MUST stay expanded and be announced with `role="alert"`; running steps MUST be announced politely (`aria-live="polite"`). A `revision.created` event SHALL appear as a "Rev.NN saved" line.
+Each run SHALL appear in the chat as a "Run #N" card, where N is the 1-based position of the run in the project's runs list (`GET /api/projects/{id}/runs`, oldest first); a run started in this session gets the next number. The header SHALL show the run number, a status label and the duration. Every step SHALL be a line (inside its phase group, WEB-FRONTEND-101; the lines of a completed phase are hidden until it is expanded, WEB-FRONTEND-133) showing the tool name in monospace, a short result and its duration, with a status indicator made of a shape icon and a text label. A step with status `error` MUST stay expanded and be announced with `role="alert"`; running steps MUST be announced politely (`aria-live="polite"`). A `revision.created` event SHALL appear as a "Rev.NN saved" line.
 
 #### Scenario: WEB-FRONTEND-006.S1 — Card header and step lines
 - **WHEN** a finished run, the first in the project's runs list, has two successful tool steps
@@ -146,7 +146,7 @@ The chat SHALL show, in order, each stored user message followed by the card of 
 - **THEN** the chat shows the user message followed by a "Run #1" card labelled "failed"
 
 ### Requirement: WEB-FRONTEND-009 — Viewport rendering of parts
-The viewport SHALL render the current revision's parts as boxes: millimetres converted to scene metres (÷1000), y up, `position_mm` as the box centre, `rotation_deg` converted to radians, colour from `color`. With no parts it SHALL show an empty-state text. On `revision.created` the app SHALL fetch `GET /api/projects/{id}/revisions/{number}` and replace the displayed parts only once the fetch succeeds, so the scene is never empty between revisions.
+The viewport SHALL render the current revision's parts as boxes (the fallback renderer; WEB-FRONTEND-110 draws the revision's GLB in their place when it is available): millimetres converted to scene metres (÷1000), y up, `position_mm` as the box centre, `rotation_deg` converted to radians, colour from `color`. With no parts it SHALL show an empty-state text. On `revision.created` the app SHALL fetch `GET /api/projects/{id}/revisions/{number}` and replace the displayed parts only once the fetch succeeds, so the scene is never empty between revisions.
 
 #### Scenario: WEB-FRONTEND-009.S1 — Part to mesh mapping
 - **WHEN** a part has `size_mm [600, 18, 300]`, `position_mm [0, 450, 0]`, `rotation_deg [0, 90, 0]` and colour `#B98A4E`
@@ -161,7 +161,7 @@ The viewport SHALL render the current revision's parts as boxes: millimetres con
 - **THEN** revision 1 stays displayed until the revision 2 request resolves, then revision 2's parts replace it, and a failed request keeps revision 1 and shows an alert
 
 ### Requirement: WEB-FRONTEND-010 — Part selection and context chip
-Clicking a part SHALL select it, outline it with the selection style and show a card with its name, id in monospace, material and dimensions. Clicking empty space or pressing Escape SHALL clear the selection. A selected part SHALL appear in the composer as a removable chip `@P-001 Name`, and the text sent for the next message SHALL be prefixed with `@P-001 `. A selection whose part is absent from a newer revision MUST be cleared.
+While the Select tool is active (the default; WEB-FRONTEND-120), clicking a part SHALL select it, outline it with the selection style and show a card with its name, id in monospace, material and dimensions. Clicking empty space (Select tool) or pressing Escape SHALL clear the selection (Escape first closes the help overlay, then cancels a pending Measure pick, as in WEB-FRONTEND-120); clicks are not selections in the Orbit, Pan and Measure tools. A selected part SHALL appear in the composer as a removable chip `@P-001 Name`, and the text sent for the next message SHALL be prefixed with `@P-001 `. A selection whose part is absent from a newer revision MUST be cleared.
 
 #### Scenario: WEB-FRONTEND-010.S1 — Click selects, click away clears
 - **WHEN** the user clicks the mesh of part `P-002` and then empty space
@@ -327,7 +327,7 @@ For a step satisfying `isVerificationStep`, `StepLine` SHALL show the verdict pi
 - **THEN** none of the three lines contains a verdict pill, the errored line shows its error inside a `role="alert"` element, and the running line shows the text "running"
 
 ### Requirement: WEB-FRONTEND-033 — The step drawer lists the checks of a verification report
-For a step satisfying `isVerificationStep`, the drawer's Details tab SHALL show, after the existing status and duration, the report's revision ("Rev.NN"), the verdict pill, the summary and an ordered list with one item per check: the check id in monospace, its status as shape plus label, the text "required" when `required` is true, its message and, when not empty, its part ids. The existing Input and Output JSON and the Raw tab SHALL remain. For any other step the drawer SHALL be unchanged.
+For a step satisfying `isVerificationStep`, the drawer's Details tab SHALL show, after the existing status and duration, the report's revision ("Rev.NN"), the verdict pill, the summary and an ordered list with one item per check: the check id in monospace, its status as shape plus label, the text "required" when `required` is true, its message and, when not empty, its part ids. The existing Input and Output JSON and the Raw tab SHALL remain. For any other step the drawer SHALL show no check list or verdict pill (the sections of WEB-FRONTEND-140..143 apply under their own conditions).
 
 #### Scenario: WEB-FRONTEND-033.S1 — Checks are listed in report order
 - **WHEN** the drawer opens for a verification step whose report has four checks (`schema_validity` PASS, `geometry_validity` PASS, `part_interference` FAIL with parts `P-004` and `P-002`, `external_dimensions` NOT_EVALUATED with `required` false)
@@ -436,3 +436,242 @@ Choosing a project in the menu SHALL open it: load the project, its current revi
 #### Scenario: WEB-FRONTEND-051.S4 — A late response from the previous project is ignored
 - **WHEN** a revision request of the previous project's run is still pending, the user switches to another project, and the request then resolves with a revision of 5 parts
 - **THEN** the viewport still shows the new project's parts and the composer is ready to send
+
+### Requirement: WEB-FRONTEND-100 — The run view-model keeps phases, decisions and revision links
+The run reducer SHALL store, per step, `phase`, `decisionId` and `revisionId` (null when the event lacks them), and a map of recorded decisions (`decision.recorded`: id, text) on the run view. Folding the same stored events twice MUST give identical views (replay needs no agent), and events without the new fields (old runs) MUST fold without error.
+
+#### Scenario: WEB-FRONTEND-100.S1 — Decision and revision links are folded
+- **WHEN** `decision.recorded`, `step.started` (phase `design`, that `decision_id`) and `step.finished` (with `revision_id`) arrive
+- **THEN** the view holds the decision text by id and the step carries `phase: design`, the `decisionId` and the `revisionId`
+
+#### Scenario: WEB-FRONTEND-100.S2 — Old runs fold unchanged
+- **WHEN** the stored events of a run without `decision_id`, `revision_id` and decisions are folded
+- **THEN** every step has `decisionId` and `revisionId` null, the decision map is empty and nothing throws
+
+#### Scenario: WEB-FRONTEND-100.S3 — Replay is deterministic
+- **WHEN** the stored events of a run with phases and decisions are folded twice
+- **THEN** both views are deeply equal and the steps group into the same phases in the same order
+
+### Requirement: WEB-FRONTEND-101 — The run card groups steps by their recorded phase
+The run card SHALL group consecutive steps by `step.phase` and label each group with the phase name from the i18n catalogue (Understand, Plan, Design, Verify, Diagnose, Redesign, Verify again). A step without a phase (old runs) MUST fall back to `verify` for a `check` step and `design` for anything else.
+
+#### Scenario: WEB-FRONTEND-101.S1 — Phase groups in order
+- **WHEN** a run's steps have phases `understand`, `design`, `design`, `verify`, `diagnose`, `redesign`, `verify_again`
+- **THEN** the card shows six groups headed Understand, Design, Verify, Diagnose, Redesign and Verify again, in that order
+
+#### Scenario: WEB-FRONTEND-101.S2 — Phase-less steps fall back
+- **WHEN** a run's steps all have `phase: null`, one of them a check
+- **THEN** the card shows a Design group and a Verify group, as before
+
+### Requirement: WEB-FRONTEND-110 — The viewport draws the revision's GLB and maps nodes to parts
+For the displayed revision the viewport SHALL request `GET /api/projects/{project_id}/revisions/{number}/model.glb`, parse it as glTF binary and draw it; each top-level node's name is a `part_id`. Clicking a node SHALL select the part with that id (the same `P-xxx` as the parts JSON), hovering SHALL outline it with the hover style (`--hover`, 1 px) and the selected part SHALL be outlined with the selection style (`--sel`), clicking empty space clears the selection as before.
+
+#### Scenario: WEB-FRONTEND-110.S1 — A backend GLB parses into part-named nodes
+- **WHEN** the GLB produced by the backend for three parts (`P-001`..`P-003`) is parsed by the model loader
+- **THEN** the loaded scene has three top-level nodes named `P-001`, `P-002`, `P-003`, each holding a mesh
+
+#### Scenario: WEB-FRONTEND-110.S2 — Clicking a GLB node selects its part
+- **WHEN** the user clicks the node `P-002` of a GLB scene
+- **THEN** `onSelect` is called with `P-002`, and clicking empty space calls `onClear`
+
+#### Scenario: WEB-FRONTEND-110.S3 — Hover and selection outlines
+- **WHEN** the pointer enters node `P-001` while `P-003` is selected
+- **THEN** `P-001` carries a hover outline, `P-003` carries a selection outline, and no other node is outlined; leaving `P-001` removes its hover outline
+
+### Requirement: WEB-FRONTEND-111 — The boxes renderer is the fallback
+While a revision's GLB is loading, and when the endpoint answers 503 or the GLB cannot be fetched or parsed, the viewport SHALL draw the revision's parts as boxes (WEB-FRONTEND-009). A GLB failure MUST NOT show an alert or an error callout, and MUST NOT change selection behaviour: boxes are selected by the same part ids. When the GLB becomes ready it replaces the boxes of that revision.
+
+#### Scenario: WEB-FRONTEND-111.S1 — 503 falls back to boxes silently
+- **WHEN** the model request for the displayed revision answers 503
+- **THEN** one mesh per part is drawn as a box, clicking one selects its `part_id`, and no `role="alert"` element is shown
+
+#### Scenario: WEB-FRONTEND-111.S2 — Boxes while loading, GLB when ready
+- **WHEN** the model request is still pending, and later resolves with a GLB scene
+- **THEN** boxes are drawn first and the GLB scene replaces them once it is ready
+
+### Requirement: WEB-FRONTEND-112 — Models are cached per project and revision number
+A revision's GLB is immutable, so the model loader SHALL fetch it at most once per `(project id, revision number)` and reuse the parsed scene (each use clones it, so highlight and opacity never leak into the cache). A failed or unavailable (503) load MUST NOT be cached, so a later request tries again.
+
+#### Scenario: WEB-FRONTEND-112.S1 — One fetch per revision
+- **WHEN** the same `(project, revision)` is loaded twice, and then another revision is loaded
+- **THEN** the first pair issues one request and the other revision a second request
+
+#### Scenario: WEB-FRONTEND-112.S2 — Failures are retried
+- **WHEN** a load answers 503 and the same `(project, revision)` is loaded again
+- **THEN** a second request is issued
+
+### Requirement: WEB-FRONTEND-113 — The revision cross-fade works with GLB layers
+When the displayed revision changes, the outgoing and incoming layers SHALL each draw as GLB (or boxes when that layer's GLB is unavailable), the outgoing layer non-interactive with opacity falling and the incoming layer's opacity rising, using the viewport's revision cross-fade (opacity transition over 300 ms between the outgoing and incoming layer); with `prefers-reduced-motion` the layers swap at once.
+
+#### Scenario: WEB-FRONTEND-113.S1 — Opacity follows the transition
+- **WHEN** a GLB scene is drawn with opacity 0.4 and then with opacity 1
+- **THEN** its materials are transparent with opacity 0.4 and then opaque again, and a non-interactive scene ignores clicks
+
+### Requirement: WEB-FRONTEND-120 — Floating toolbar with Select, Orbit, Pan, Fit and Measure
+The viewport SHALL show a floating toolbar (a `role="toolbar"` named "Viewport tools") with the toggle buttons Select, Orbit, Pan and Measure (`aria-pressed`, exactly one active, Select by default) and the action button Fit. Select: click selects, left-drag orbits. Orbit: left-drag orbits and a click does not change the selection. Pan: left-drag pans. Right-drag always pans and the wheel always zooms. Fit SHALL frame all parts (the selected part when one is selected). Measure SHALL let the user pick two points on parts and show the distance in millimetres between them; with the keyboard the user picks two parts (Tab / Shift+Tab with the viewport focused) and the readout shows the gap between their bounding boxes in millimetres (Tab keeps its WEB-FRONTEND-125 meaning of moving the selection; the readout compares the previously selected part with the newly selected one). Measure picks by click only in the Measure tool; in the other tools clicks never pick points. Escape acts on the innermost thing open: the help overlay, else a pending Measure pick, else the selection.
+
+#### Scenario: WEB-FRONTEND-120.S1 — Toolbar modes
+- **WHEN** the viewport renders and the user activates Pan, and then Fit
+- **THEN** the toolbar has five named buttons, Pan has `aria-pressed="true"` and Select `"false"`, and Fit is not a toggle and calls the camera rig's fit
+
+#### Scenario: WEB-FRONTEND-120.S2 — Mouse mapping per mode
+- **WHEN** the mouse-button mapping is computed for Select, Orbit, Pan and Measure
+- **THEN** left is rotate for Select and Orbit, pan for Pan and nothing for Measure; middle is zoom and right is pan in every mode
+
+#### Scenario: WEB-FRONTEND-120.S3 — Fit frames the parts
+- **WHEN** the fit camera is computed for parts spanning a known bounding box
+- **THEN** the target is the box centre and the distance keeps the whole box inside the vertical field of view, and no parts gives a default framing
+
+#### Scenario: WEB-FRONTEND-120.S4 — Measure distance
+- **WHEN** two points (in metres) are picked, and separately two parts are picked by id
+- **THEN** the point distance is shown in mm (rounded to 0.1), and the part gap is the minimum distance between their axis-aligned bounding boxes in mm (0 when they touch or overlap)
+
+### Requirement: WEB-FRONTEND-121 — Right-hand view controls
+The viewport SHALL show on its right a view cube offering six views (front, back, left, right, top, bottom; each also a button with an accessible name), zoom in and zoom out buttons and an appearance toggle (shaded / wireframe, `aria-pressed`). A parts-list toggle SHALL be shown only when the app supplies a handler for it.
+
+#### Scenario: WEB-FRONTEND-121.S1 — Views and zoom
+- **WHEN** the user activates the "Top view" button and "Zoom in"
+- **THEN** the camera rig is asked for the top view and for a zoom step, and the zoom step reduces the camera distance to the target by a fixed ratio but not below a minimum
+
+#### Scenario: WEB-FRONTEND-121.S2 — Appearance toggle
+- **WHEN** the user activates the appearance toggle
+- **THEN** it has `aria-pressed="true"` and the scene draws wireframe materials; activating it again restores shaded
+
+#### Scenario: WEB-FRONTEND-121.S3 — Parts-list toggle is absent until supplied
+- **WHEN** the viewport renders without a parts-list handler, and then with one
+- **THEN** the toggle is absent first, then present and calls the handler
+
+### Requirement: WEB-FRONTEND-122 — Assembled to Exploded slider
+The viewport SHALL show a slider at the bottom (labelled "Assembled / Exploded", range 0 to 1) that moves each part (box or GLB node) away from the assembly centre (the centre of the parts' bounding box) along the vector from that centre to the part's own centre, proportionally to the slider value. At 0 every part MUST be exactly where the assembled model puts it. Under `prefers-reduced-motion` the slider moves in fixed steps (0.25) instead of continuously. The value is announced as text (`aria-valuetext`).
+
+#### Scenario: WEB-FRONTEND-122.S1 — Zero equals assembled
+- **WHEN** the explode offsets are computed with factor 0, and boxes are drawn with factor 0
+- **THEN** every offset is exactly `[0, 0, 0]` and every mesh position equals the assembled position
+
+#### Scenario: WEB-FRONTEND-122.S2 — Offsets follow the vector from the centre
+- **WHEN** the offsets are computed with factor 0.5 for parts at known positions
+- **THEN** each part's offset is its position minus the assembly centre, scaled by the factor, and a part at the centre does not move
+
+#### Scenario: WEB-FRONTEND-122.S3 — Reduced motion steps
+- **WHEN** the slider renders with and without `prefers-reduced-motion`
+- **THEN** its `step` is 0.25 with reduced motion and 0.01 otherwise, and its `aria-valuetext` reads "Assembled" at 0 and "Exploded 50%" at 0.5
+
+### Requirement: WEB-FRONTEND-123 — Selected-part card with Isolate and Lock
+The selected-part card SHALL show name, id, material and dimensions (WEB-FRONTEND-010), the "Ask about this" button (WEB-FRONTEND-020), an Isolate toggle (`aria-pressed`) that hides every other part until toggled off or the selection ends, and a Lock toggle only when the app supplies a lock handler (the handler receives the part id; the pressed state follows a `locked` flag supplied by the app). Buttons are at least 44 px high.
+
+#### Scenario: WEB-FRONTEND-123.S1 — Isolate hides the others
+- **WHEN** the user activates Isolate on the selected part `P-002`, and activates it again
+- **THEN** the scene draws only `P-002` first, and all parts again afterwards
+
+#### Scenario: WEB-FRONTEND-123.S2 — Lock is a supplied slot
+- **WHEN** the card renders without a lock handler, and then with one for a locked part
+- **THEN** no Lock button is shown first; then "Lock" is shown pressed and activating it calls the handler with the part id
+
+### Requirement: WEB-FRONTEND-124 — Controls hint and double-click focus
+The viewport SHALL show the hint "Drag to orbit · right-drag to pan · scroll to zoom · double-click a part to focus". Double-clicking a part SHALL move the camera to frame that part (target = its centre).
+
+#### Scenario: WEB-FRONTEND-124.S1 — Hint text
+- **WHEN** the viewport renders
+- **THEN** the hint contains the four gestures including "double-click a part to focus"
+
+#### Scenario: WEB-FRONTEND-124.S2 — Double-click focuses the part
+- **WHEN** the user double-clicks the mesh of part `P-002`
+- **THEN** the camera rig is asked to focus part `P-002`, and the camera target for a part is the part's centre in metres
+
+### Requirement: WEB-FRONTEND-125 — Keyboard equivalents and shortcut help
+Every pointer action of the viewport SHALL have a keyboard path. Global shortcuts: `V` select tool, `F` fit (selected part if any), `I` isolate selected, `H` hide the selected part (a second press shows all hidden parts), `L` lock selected (only when a lock handler exists), `1`-`6` views (front, back, left, right, top, bottom), `Esc` close the overlay, else cancel a pending Measure pick, else clear the selection, `?` open the shortcut help. Shortcuts MUST be ignored while focus is in a text field. With the viewport region focused, arrows orbit, Shift+arrows pan, `+` and `-` zoom, and Tab / Shift+Tab move the selection to the next / previous part (leaving the region after the last / before the first part). The help overlay SHALL list the shortcuts and offer a switch to disable them (persisted in `localStorage`; `?` and `Esc` keep working so the switch can be turned back on).
+
+#### Scenario: WEB-FRONTEND-125.S1 — Shortcut mapping
+- **WHEN** shortcut actions are resolved for `v`, `f`, `i`, `h`, `l`, `3`, `Escape`, `?` and an unmapped key
+- **THEN** they map to select-tool, fit, isolate, hide, lock, view 3 (left), clear, help, and nothing, respectively; and `l` maps to nothing when no lock handler exists
+
+#### Scenario: WEB-FRONTEND-125.S2 — Ignored in text fields
+- **WHEN** a letter shortcut key is pressed while a textarea has focus
+- **THEN** nothing happens
+
+#### Scenario: WEB-FRONTEND-125.S3 — Help overlay can disable shortcuts
+- **WHEN** the user presses `?`, switches shortcuts off, closes the overlay with `Esc` and presses `F`
+- **THEN** the overlay lists the shortcuts, the choice is stored, and `F` no longer fits; pressing `?` still opens the overlay
+
+#### Scenario: WEB-FRONTEND-125.S4 — Keyboard navigation of the focused viewport
+- **WHEN** the viewport region is focused and the user presses ArrowRight, Shift+ArrowLeft, `+`, and Tab twice
+- **THEN** the rig is asked to orbit, pan and zoom accordingly, and the selection moves to the first and then the second part
+
+### Requirement: WEB-FRONTEND-130 — Chat header shows the autonomy mode and an optional Related strip
+The chat header SHALL show the title and the autonomy mode label ("Agentic") as read-only text (no interactive element for the mode until settings exist). A "Related" strip with requirement and reference counts, each opening its panel, SHALL render only when the app supplies it; without it nothing is rendered (no placeholder).
+
+#### Scenario: WEB-FRONTEND-130.S1 — Mode label is read-only
+- **WHEN** the chat renders
+- **THEN** the header shows "Agentic" and it is not a button, link or input
+
+#### Scenario: WEB-FRONTEND-130.S2 — Related strip only when supplied
+- **WHEN** the chat renders without a related prop, and then with counts 3 and 1 and handlers
+- **THEN** no Related strip exists first; then it shows "3 requirements" and "1 reference" as buttons that call their handlers
+
+### Requirement: WEB-FRONTEND-131 — Stop is visible and announced
+While a run is active the composer SHALL show a Stop button. (This adds to the Stop behaviour of WEB-FRONTEND-003.) After it is activated the composer SHALL announce "Stopping…" in a `role="status"` live region until the run ends.
+
+#### Scenario: WEB-FRONTEND-131.S1 — Stop announces
+- **WHEN** a run is active and the user activates Stop
+- **THEN** the stop handler is called once and a `role="status"` element reads "Stopping…"
+
+### Requirement: WEB-FRONTEND-132 — Run card footer: icon legend and View trace
+The run card body SHALL end with a footer showing the legend of the line-type icons (skill, tool, code, check, plan, ask, each icon with its text label) and a "View trace" link that renders only when the app supplies a handler.
+
+#### Scenario: WEB-FRONTEND-132.S1 — Legend and optional trace link
+- **WHEN** an open run card renders without, and then with, a view-trace handler
+- **THEN** the footer lists the six line types with labels in both cases, and the "View trace" button exists only in the second and calls the handler with the run id
+
+### Requirement: WEB-FRONTEND-133 — Completed phases collapse to one line
+A phase whose steps all succeeded SHALL be collapsed to a single line showing its status icon and label, the icons of the line types it used and a one-sentence summary (the first sentence of the phase's first recorded decision, otherwise the result summary of its last step). A phase with a failed step, and the current phase of a running run, SHALL stay expanded. The user's manual toggle overrides these defaults.
+
+#### Scenario: WEB-FRONTEND-133.S1 — Completed phase is one line
+- **WHEN** a finished run has a successful Design phase with a recorded decision "I'll add a base. Then legs."
+- **THEN** the phase is collapsed, its header shows the status, the tool icon and "I'll add a base.", and its step lines (WEB-FRONTEND-006) are hidden until the user expands the phase
+
+#### Scenario: WEB-FRONTEND-133.S2 — Failures and the current phase stay open
+- **WHEN** a phase contains a failed step, and separately the last phase of a still-running run has only successful steps
+- **THEN** both phases are expanded, and a manual toggle collapses them
+
+### Requirement: WEB-FRONTEND-134 — Run outcome is honest about verification
+Under the agent's closing message a run SHALL show an outcome line. "Verified" SHALL appear only when the run's latest verification report (a finished `verify_design` step) has verdict PASS and is not stale; a REPAIR or INCONCLUSIVE report shows "Not fully verified"; a run with no report shows no verification label. When the run created a revision and no check whose id contains "strength" was evaluated (status other than NOT_EVALUATED), the outcome SHALL state "Strength analysis was not run."
+
+#### Scenario: WEB-FRONTEND-134.S1 — Verified only when the gate said so
+- **WHEN** runs end with a PASS report, a REPAIR report, and no report
+- **THEN** only the first shows "Verified", the second shows "Not fully verified", the third shows no verification label
+
+#### Scenario: WEB-FRONTEND-134.S2 — Strength not run
+- **WHEN** a run created a revision and its report has no evaluated strength check, and another run created no revision
+- **THEN** the first shows "Strength analysis was not run." and the second does not
+
+### Requirement: WEB-FRONTEND-140 — The drawer explains why a step ran
+The step drawer SHALL show a "Why" section with the text of the decision recorded for the step (`decision_id`), and MUST NOT render the section (heading included) when the step has no decision or the decision is unknown.
+
+#### Scenario: WEB-FRONTEND-140.S1 — Why from the recorded decision
+- **WHEN** the drawer opens for a step whose `decision_id` resolves to the decision "Legs first so the shelf can rest on them"
+- **THEN** a "Why" heading and that text are shown
+
+#### Scenario: WEB-FRONTEND-140.S2 — No decision, no section
+- **WHEN** the drawer opens for a step without a decision (an old run)
+- **THEN** there is no "Why" heading and the other sections render as before
+
+### Requirement: WEB-FRONTEND-141 — Code, diff and skill excerpt sections
+For a `code` step the drawer SHALL show a Code section (`input.code`, monospace) and a Diff section (`output.diff`, monospace); for a `skill` step it SHALL show a "Skill excerpt" section (`output.excerpt`). A section whose source is missing or not a string is not rendered. The Raw tab stays available for every step.
+
+#### Scenario: WEB-FRONTEND-141.S1 — Sections by step kind
+- **WHEN** the drawer opens for a `code` step with code and a diff, and for a `skill` step with an excerpt
+- **THEN** the first shows Code and Diff, the second shows the excerpt, and a `tool` step shows neither
+
+### Requirement: WEB-FRONTEND-142 — Show in 3D shortcut
+The drawer SHALL offer "Show in 3D" when the step relates to parts: the `parts_changed` of the revision the step created, else `output.part_ids` / `output.part_id` / `input.part_id`. Activating it SHALL select the first of those parts that exists in the displayed revision, in the viewport; the button is not shown when none exists.
+
+#### Scenario: WEB-FRONTEND-142.S1 — Show in 3D selects a part
+- **WHEN** the drawer opens for an `add_part` step that created `P-003` and the user activates "Show in 3D"
+- **THEN** the shortcut handler is called with `P-003`, and for a step with no related part the button is absent
+
+### Requirement: WEB-FRONTEND-143 — Trace and Inspector shortcuts appear when their views exist
+"Open in Trace" and "Run Inspector" SHALL be shown in the drawer only when the app supplies the corresponding handler, and each handler receives the run id and step id.
+
+#### Scenario: WEB-FRONTEND-143.S1 — Shortcuts are conditional
+- **WHEN** the drawer renders without, and then with, a trace handler
+- **THEN** "Open in Trace" is absent first; then present and calls the handler with the run id and step id

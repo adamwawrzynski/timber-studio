@@ -22,7 +22,18 @@ export interface ComposerProps {
   placeholder?: string;
 }
 
+export interface RelatedProps {
+  requirements: number;
+  references: number;
+  onOpenRequirements: () => void;
+  onOpenReferences: () => void;
+}
+
 export interface ChatProps {
+  /** Shared project memory strip; rendered only when the app supplies it (Phase 5 panels). */
+  related?: RelatedProps;
+  /** "View trace" in the run card footer; hidden until the app supplies it (Phase 4). */
+  onViewTrace?: (runId: string) => void;
   transcript: TranscriptItem[];
   useRunFeed: UseRunFeed;
   /** Called whenever a run's live view changes (the project state uses it for revisions and the active-run lock). */
@@ -39,24 +50,34 @@ export interface ChatProps {
 
 type RunItem = Extract<TranscriptItem, { kind: "run" }>;
 
-function RunEntry({ item, useRunFeed, onReportRun, onOpenStep, renderRunStatus }: { item: RunItem } & Pick<ChatProps, "useRunFeed" | "onReportRun" | "onOpenStep" | "renderRunStatus">) {
+function RunEntry({ item, useRunFeed, onReportRun, onOpenStep, renderRunStatus, onViewTrace }: { item: RunItem } & Pick<ChatProps, "useRunFeed" | "onReportRun" | "onOpenStep" | "renderRunStatus" | "onViewTrace">) {
   const feed = useRunFeed({ runId: item.runId, initialEvents: item.initialEvents, follow: item.follow });
   useEffect(() => onReportRun(feed.run), [feed.run, onReportRun]);
   return (
     <>
-      <RunCard run={feed.run} number={item.number} onOpenStep={(step, trigger) => onOpenStep(feed.run, step, trigger)} />
+      <RunCard run={feed.run} number={item.number} onOpenStep={(step, trigger) => onOpenStep(feed.run, step, trigger)} onViewTrace={onViewTrace} />
       {renderRunStatus?.(feed)}
     </>
   );
 }
 
-export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer, onPickExample, renderRunStatus, children }: ChatProps) {
+export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer, onPickExample, renderRunStatus, children, related, onViewTrace }: ChatProps) {
   return (
     <section className="chat" aria-label={t("chat.title")}>
       <div className="chat__header">
         <h2 className="chat__title">{t("chat.title")}</h2>
         <span className="chat__mode">{t("chat.mode")}</span>
       </div>
+      {related && (
+        <div className="chat__related">
+          <button type="button" onClick={related.onOpenRequirements}>
+            {t(related.requirements === 1 ? "related.requirements.one" : "related.requirements", { n: related.requirements })}
+          </button>
+          <button type="button" onClick={related.onOpenReferences}>
+            {t(related.references === 1 ? "related.references.one" : "related.references", { n: related.references })}
+          </button>
+        </div>
+      )}
       <div className="chat__transcript">
         <ol className="chat__items" aria-label={t("chat.transcript")}>
           {transcript.map((item) =>
@@ -66,7 +87,7 @@ export function Chat({ transcript, useRunFeed, onReportRun, onOpenStep, composer
               </li>
             ) : (
               <li key={item.runId}>
-                <RunEntry item={item} useRunFeed={useRunFeed} onReportRun={onReportRun} onOpenStep={onOpenStep} renderRunStatus={renderRunStatus} />
+                <RunEntry item={item} useRunFeed={useRunFeed} onReportRun={onReportRun} onOpenStep={onOpenStep} renderRunStatus={renderRunStatus} onViewTrace={onViewTrace} />
               </li>
             ),
           )}

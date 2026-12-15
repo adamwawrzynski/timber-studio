@@ -137,3 +137,13 @@ Everything above stays valid. These three changes (`add-geometry-kernel`, `add-v
   report as it was when the step ran (history, never relabelled). The top-bar chip uses `GET /projects/{id}/verification` (`{ revision_number|null, report|null, stale }`), re-read when the
   current revision number changes and when a run ends; `stale: true` means verdict `INCONCLUSIVE` with every check `STALE`, so the chip shows "Stale" plus the report's own revision struck
   through. Labels: Pass / Needs repair / Inconclusive / Stale / Not verified, each with its own shape icon (never colour alone).
+
+## UI v2 additions: phases, decisions, revision links (`add-run-phases-and-decisions`)
+
+Additive; supersedes "`phase` is a free string; this slice's loop uses `null`" above. Events stored before this change (no new fields) stay valid; readers treat a missing field as `null`.
+
+- `step.started.phase`: `"understand" | "plan" | "design" | "verify" | "diagnose" | "redesign" | "verify_again" | null`, set by the loop from its own state (never by the model). Before a repair round: tool with a phase hint -> the hint (`get_project_summary` = `understand`, `verify_design` = `verify`), other tools -> `design`, the completion gate -> `verify`. In a repair round (after the gate returned REPAIR): hint `understand` -> `diagnose`, hint `verify` and the gate -> `verify_again`, other tools -> `redesign`. `plan` is reserved for `kind: "plan"` steps.
+- `step.started.decision_id: string | null` (default `null`): links the step to the `decision.recorded` of its model turn.
+- New event `decision.recorded { decision_id: "dec-<n>", text }`: the model's own text of a turn that also calls tools, stored once per turn and emitted before that turn's first `step.started`. Never regenerated; a turn without text records none.
+- `step.finished.revision_id: string | null` (default `null`): the revision the step created (mutating tool; same id as the following `revision.created`) or checked (completion gate).
+- Event types are now eight: the seven above plus `decision.recorded`. Web: `RunView.decisions`, `StepView.{decisionId, revisionId}`; the run card groups by `phase` and falls back (`check` -> verify, else design) when it is null.

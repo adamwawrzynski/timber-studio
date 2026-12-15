@@ -57,3 +57,11 @@ export const phaseDuration = (p: Phase) => {
   const ms = p.steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
   return ms >= 1000 ? t("run.duration", { s: (ms / 1000).toFixed(1) }) : t("run.stepDuration", { ms });
 };
+
+/** One sentence for a collapsed phase: the first sentence of its first recorded decision, else its last step's result. */
+export function phaseSummary(p: Phase, decisions: RunView["decisions"]): string {
+  const id = p.steps.find((s) => s.decisionId && decisions[s.decisionId])?.decisionId;
+  const text = id ? decisions[id]!.text.trim() : "";
+  if (text) return text.match(/^.*?[.!?](?=\s|$)/s)?.[0] ?? text;
+  return summarize(p.steps[p.steps.length - 1]?.output ?? null);
+}

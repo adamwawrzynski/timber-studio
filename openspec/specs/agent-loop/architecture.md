@@ -13,11 +13,11 @@ Not diagrammed (no branching logic): the dataclasses in `types.py`, `Tool`/`Tool
 
 ## `run_agent`
 
-Main loop. Calls the inner `finish`, `open_step`, `execute`, `run_gate` and `on_text` (diagrammed separately below).
+Main loop. Calls the inner `finish`, `open_step`, `phase_of`, `execute`, `run_gate` and `on_text` (diagrammed separately below).
 
 ```mermaid
 flowchart TD
-    S(["run_agent start"]) --> A["registry, tool specs, messages = user turn, usage = 0, counters msg step revisions repairs"]
+    S(["run_agent start"]) --> A["registry, tool specs, messages = user turn, usage = 0, counters msg step revisions repairs decision"]
     A --> L{"cancelled() ?"}
     L -- yes --> FC["return finish cancelled"]
     L -- no --> B{"iterations >= max_iterations ?"}
@@ -45,12 +45,16 @@ flowchart TD
     K5 -- yes --> K6["repairs += 1, messages.append(user turn with outcome.feedback)"]
     K6 --> L
     K5 -- no --> FD2["return finish completed, a failing report stays in the log"]
-    K -- no --> M["next tool call"]
+    K -- no --> DEC{"turn.text non-empty ?"}
+    DEC -- yes --> DEC1["decision_id = dec-n, emit decision.recorded with the turn text, before any step"]
+    DEC -- no --> DEC2["decision_id = None"]
+    DEC1 --> M["next tool call"]
+    DEC2 --> M
     M --> N{"cancelled() ?"}
     N -- yes --> FC2["return finish cancelled"]
     N -- no --> O{"tool_calls >= max_tool_calls ?"}
     O -- yes --> FB2["return finish budget_exceeded"]
-    O -- no --> P["results.append(await execute(call))"]
+    O -- no --> P["results.append(await execute(call, decision_id))"]
     P -- "more calls" --> M
     P -- "calls done" --> Q["messages.append(tool results as observations)"]
     Q --> L
@@ -75,6 +79,9 @@ flowchart TD
     FD2 -.->|"VERIFY-010<br/>Scenario: Repair rounds are bounded"| V010
     FB -.->|"VERIFY-010<br/>Scenario: The normal budget still bounds repair"| V010
     FC3 -.->|"VERIFY-010<br/>Scenario: Cancellation wins over the gate"| V010
+    DEC1 -.->|"AGENT-LOOP-101<br/>Scenario: Decision precedes its steps"| R101[["AGENT-LOOP-101"]]
+    DEC2 -.->|"AGENT-LOOP-101<br/>Scenario: No text, no decision"| R101
+    K6 -.->|"AGENT-LOOP-100<br/>Scenario: Phases in a repair round (repairs counter drives phase_of)"| R100[["AGENT-LOOP-100"]]
 ```
 
 ## `run_agent.on_text`
@@ -111,14 +118,43 @@ Opens a `step.started` event and returns the closer that emits the paired `step.
 
 ```mermaid
 flowchart TD
-    S(["open_step(kind, name, input)"]) --> A["counters.step += 1, step_id = step-n"]
-    A --> B["emit step.started with kind, name, phase null, input"]
-    B --> C["return close(status, output, error)"]
-    C --> D(["close: emit step.finished with step_id, status, output, duration_ms, error"])
+    S(["open_step(kind, name, input, phase, decision_id)"]) --> A["counters.step += 1, step_id = step-n"]
+    A --> B["emit step.started with kind, name, phase, input, decision_id"]
+    B --> C["return close(status, output, error, revision_id)"]
+    C --> D(["close: emit step.finished with step_id, status, output, duration_ms, error, revision_id"])
 
     B -.->|"AGENT-LOOP-002<br/>Scenario: Successful tool call is bracketed by started and finished"| R002[["AGENT-LOOP-002"]]
     D -.->|"AGENT-LOOP-002<br/>Scenario: Successful tool call is bracketed by started and finished"| R002
     A -.->|"VERIFY-010<br/>Scenario: A REPAIR verdict feeds the report back and the agent fixes the design (consecutive step ids)"| V010[["VERIFY-010"]]
+    B -.->|"AGENT-LOOP-100<br/>Scenario: Phases before a repair round"| R100[["AGENT-LOOP-100"]]
+    B -.->|"AGENT-LOOP-101<br/>Scenario: Decision precedes its steps"| R101[["AGENT-LOOP-101"]]
+    D -.->|"AGENT-LOOP-102<br/>Scenario: Mutating step links its revision"| R102[["AGENT-LOOP-102"]]
+```
+
+## `run_agent.phase_of`
+
+Pure function of loop state (the `repairs` counter), never of model output: maps a tool's `Tool.phase` hint, or the gate, to one of the step phases.
+
+```mermaid
+flowchart TD
+    S(["phase_of(hint, gate_step)"]) --> A{"repairs > 0 ?"}
+    A -- yes --> B{"gate_step or hint == verify ?"}
+    B -- yes --> V2["return verify_again"]
+    B -- no --> C{"hint == understand ?"}
+    C -- yes --> DG["return diagnose"]
+    C -- no --> RD["return redesign"]
+    A -- no --> D{"gate_step ?"}
+    D -- yes --> VF["return verify"]
+    D -- no --> E{"hint set ?"}
+    E -- yes --> H["return the hint (understand or verify)"]
+    E -- no --> DS["return design"]
+
+    H -.->|"AGENT-LOOP-100<br/>Scenario: Phases before a repair round"| R100[["AGENT-LOOP-100"]]
+    DS -.->|"AGENT-LOOP-100<br/>Scenario: Phases before a repair round"| R100
+    VF -.->|"AGENT-LOOP-100<br/>Scenario: Phases before a repair round"| R100
+    V2 -.->|"AGENT-LOOP-100<br/>Scenario: Phases in a repair round"| R100
+    DG -.->|"AGENT-LOOP-100<br/>Scenario: Phases in a repair round"| R100
+    RD -.->|"AGENT-LOOP-100<br/>Scenario: Phases in a repair round"| R100
 ```
 
 ## `run_agent.execute`
@@ -127,8 +163,8 @@ Runs one tool call as a `step.started` / `step.finished` pair.
 
 ```mermaid
 flowchart TD
-    S(["execute(call)"]) --> A["step_id = step-n, tool_calls += 1"]
-    A --> B["emit step.started kind tool, phase null"]
+    S(["execute(call, decision_id)"]) --> A["tool_calls += 1, tool = registry.get(name)"]
+    A --> B["open_step kind tool, phase_of(tool.phase), decision_id"]
     B --> C{"tool registered ?"}
     C -- no --> X["raise LookupError unknown tool"]
     C -- yes --> D{"input passes model_validate ?"}
@@ -139,11 +175,11 @@ flowchart TD
     F -- yes --> G["output = await output"]
     F -- no --> H
     G -- "CancelledError" --> CX["close error with cancelled, re-raise"]
-    G --> H["close ok with output and duration_ms"]
+    G --> H["close ok with output, duration_ms and revision_id = ctx.revision.id or None"]
     X --> ERR["except Exception, message = str(exc) or class name"]
     V --> ERR
     T --> ERR
-    ERR --> ERR2["close error with message, return ToolResult is_error"]
+    ERR --> ERR2["close error with message, revision_id None, return ToolResult is_error"]
     H --> I{"ctx.revision set by the tool ?"}
     I -- yes --> J["emit revision.created with step_id and parts_changed"]
     I -- no --> K["no revision event"]
@@ -159,6 +195,10 @@ flowchart TD
     J -.->|"AGENT-LOOP-004<br/>Scenario: add_part creates a revision"| R004[["AGENT-LOOP-004"]]
     G -.->|"AGENT-LOOP-032<br/>Scenario: Async tool is awaited"| R032[["AGENT-LOOP-032"]]
     ERR -.->|"AGENT-LOOP-032<br/>Scenario: Empty exception message falls back to the class name"| R032
+    B -.->|"AGENT-LOOP-100<br/>Scenario: Phases before a repair round"| R100[["AGENT-LOOP-100"]]
+    B -.->|"AGENT-LOOP-101<br/>Scenario: Decision precedes its steps"| R101[["AGENT-LOOP-101"]]
+    H -.->|"AGENT-LOOP-102<br/>Scenario: Mutating step links its revision"| R102[["AGENT-LOOP-102"]]
+    ERR2 -.->|"AGENT-LOOP-102<br/>Scenario: Gate step links the checked revision, read-only step none (failed step has no revision)"| R102
 ```
 
 ## `run_agent.run_gate`
@@ -167,14 +207,17 @@ One completion-gate check as a `kind="check"` step; check steps do not count tow
 
 ```mermaid
 flowchart TD
-    S(["run_gate(gate)"]) --> A["close = open_step check, verify_design, empty input"]
+    S(["run_gate(gate)"]) --> A["close = open_step check, verify_design, empty input, phase_of(gate_step) = verify or verify_again, no decision"]
     A --> B["outcome = await gate.check(project)"]
     B -- "asyncio.CancelledError" --> CX["close error with cancelled, re-raise CancelledError"]
     B -- "any other Exception" --> ER["close error with the exception class name, return None"]
-    B --> OK["close ok with output = outcome.report, return outcome"]
+    B --> OK["close ok with output = outcome.report and revision_id = project.current_revision().id, return outcome"]
 
     OK -.->|"VERIFY-010<br/>Scenario: A passing design completes after one check step"| V010[["VERIFY-010"]]
     ER -.->|"VERIFY-010<br/>Scenario: A crashing gate does not crash the run"| V010
+    A -.->|"AGENT-LOOP-100<br/>Scenario: Phases in a repair round"| R100[["AGENT-LOOP-100"]]
+    A -.->|"AGENT-LOOP-101<br/>Scenario: No text, no decision (gate step has no decision)"| R101[["AGENT-LOOP-101"]]
+    OK -.->|"AGENT-LOOP-102<br/>Scenario: Gate step links the checked revision, read-only step none"| R102[["AGENT-LOOP-102"]]
 ```
 
 ## `make_runner` / `runner`
@@ -510,5 +553,8 @@ flowchart TD
 - `run_agent` / when the gate returns `INCONCLUSIVE` the run finishes `completed` (the `K5` "no" branch); VERIFY-010 states it, but its scenarios drive only `PASS`, `REPAIR` and a crashing gate.
 - `run_agent` / check steps share the `step-<n>` counter with tool steps and do not count toward `max_tool_calls` (`open_step`, `run_gate`); the requirement says so, but no scenario asserts the tool-call count after a gated run.
 - `run_agent.run_gate` / the `asyncio.CancelledError` branch (a cancel arriving while `gate.check` is awaited: the check step closes with `cancelled` and the error propagates to the outer handler) has no scenario; VERIFY-010.S8 covers only a cancel before the gate is called.
+- `run_agent` / `decision.recorded` is emitted even if the very next `max_tool_calls` check ends the run before any step opens (a decision with no steps); AGENT-LOOP-101 does not say so.
+- `run_agent.execute` / `revision_id` on a failed tool step is always `None` and an unknown tool falls back to the `design`/`redesign` phase (`tool` is `None`, so no hint); AGENT-LOOP-100/102 do not cover either branch.
+- `run_agent.run_gate` / a gate step that errors (crash or cancel) is closed with `revision_id: None`; AGENT-LOOP-102 only covers the successful gate step.
 - `run_agent` / the gate is skipped when no revision was created in this run (`K2`), including a run that only called `remove_part` on an unknown id; VERIFY-010.S2 covers the chat-only case only.
 - `create_default_app` / the `TIMBER_WARMUP=off` branch and the `_warm_up` thread have no scenario (`tests/conftest.py` switches the warm-up off for the whole suite); `AGENT-LOOP-011` still lists only the `scripted` and `anthropic` providers although `openai` is accepted.
