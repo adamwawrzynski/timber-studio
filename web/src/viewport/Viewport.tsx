@@ -9,6 +9,7 @@ import { mouseButtonsFor, type Tool, type ViewName } from "./cameraMath";
 import { explodeOffsets } from "./explode";
 import type { OverlayPart } from "../history/overlay";
 import { DiffScene } from "./DiffScene";
+import { Dimensions } from "./Dimensions";
 import { distanceMm, partGapMm } from "./measure";
 import { ExplodeSlider } from "./ExplodeSlider";
 import { ModelLayer, type SceneLayer } from "./ModelLayer";
@@ -226,6 +227,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
             onSurfacePoint={onSurfacePoint}
             onFocusPart={focusPart}
           />}
+          {selected && !diffOverlay && !hidden.has(selected.id) && <Dimensions part={selected} offsetMm={offsets[selected.id]} />}
           {fromLayer && !diffOverlay && (
             <>
               <ModelLayer layer={fromLayer} loadModel={loadModel} selectedId={null} onSelect={onSelect} onClear={onClear} opacity={1 - progress} interactive={false} />

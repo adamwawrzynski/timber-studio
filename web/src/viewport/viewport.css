@@ -268,3 +268,14 @@
   color: var(--lock);
   font-size: var(--text-meta);
 }
+
+.dimension-label {
+  padding: 1px var(--space-1, 4px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface);
+  font-size: var(--text-dense);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
