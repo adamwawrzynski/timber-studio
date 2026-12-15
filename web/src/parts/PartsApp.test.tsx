@@ -21,7 +21,7 @@ vi.mock("../viewport/Viewport", () => ({
 }));
 
 function setup(lockPart: ActionsApi["lockPart"]) {
-  const actionsApi: ActionsApi = { ...fakeRevisionsApi(), lockPart, answerQuestion: vi.fn(async () => ({})) };
+  const actionsApi: ActionsApi = { ...fakeRevisionsApi(), getRevision: vi.fn(async () => fixtures.revision3Parts), lockPart, answerQuestion: vi.fn(async () => ({})) };
   render(
     <App
       api={fakeApi()}

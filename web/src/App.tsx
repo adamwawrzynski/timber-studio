@@ -13,12 +13,13 @@ import { t } from "./i18n/t";
 import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
-import { answerQuestion, getConfig, getRevisionDiff, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
+import { answerQuestion, getConfig, getRevisionDiff, getRevision, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
 import { AskCard, type AskApi } from "./ask/AskCard";
 import { LockSuggestion } from "./parts/LockSuggestion";
 import { PartsLayer } from "./parts/PartsLayer";
 import { suggestLocks } from "./parts/suggestLocks";
-import type { RevisionsApi } from "./revisions/RevisionPopover";
+import { HistoryPanel, type HistoryApi } from "./history/HistoryPanel";
+import type { OverlayPart } from "./history/overlay";
 import { useVerification, type VerificationApi } from "./verification/useVerification";
 import { Viewport } from "./viewport/Viewport";
 import { ExportButton } from "./menu/ExportButton";
@@ -56,8 +57,8 @@ const useStreamFeed: UseRunFeed = ({ runId, initialEvents, follow }) => {
 const realVerification: VerificationApi = { getVerification };
 
 /** Revision history, part locks and question answers (add-revision-popover, add-part-lock, add-furniture-tools). */
-export type ActionsApi = RevisionsApi & AskApi & { lockPart: typeof lockPart };
-const realActions: ActionsApi = { listRevisions, restoreRevision, getRevisionDiff, getRevisionVerification, lockPart, answerQuestion };
+export type ActionsApi = HistoryApi & AskApi & { lockPart: typeof lockPart };
+const realActions: ActionsApi = { listRevisions, restoreRevision, getRevisionDiff, getRevisionVerification, getRevision, lockPart, answerQuestion };
 
 interface AppProps {
   api?: ProjectApi;
@@ -85,7 +86,8 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const [partsOpen, setPartsOpen] = useState(false);
   const [shownProject, setShownProject] = useState<string | null>(null);
   // A panel (requirements, references, settings) replaces the chat; the chat stays mounted so runs keep streaming.
-  const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings"; opener: HTMLElement | null } | null>(null);
+  const [panel, setPanel] = useState<{ kind: "requirements" | "references" | "settings" | "history"; opener: HTMLElement | null } | null>(null);
+  const [overlay, setOverlay] = useState<OverlayPart[] | null>(null); // History compare (the viewport draws it only while that panel is open)
   const [helpRequest, setHelpRequest] = useState(0);
   const [liveConfig, setLiveConfig] = useState<Config | null>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -117,6 +119,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const opener = () => document.activeElement as HTMLElement | null; // the menu returns focus to its button before selecting
   const menuItems: MenuItem[] = p.project
     ? [
+        ...(p.currentRevision ? [{ id: "compare", label: t("menu.compare"), onSelect: () => setPanel({ kind: "history", opener: opener() }) }] : []),
         { id: "requirements", label: t("menu.requirements"), onSelect: () => setPanel({ kind: "requirements", opener: opener() }) },
         { id: "references", label: t("menu.references"), onSelect: () => setPanel({ kind: "references", opener: opener() }) },
         { id: "parts", label: t("menu.parts"), onSelect: () => setPartsOpen(true) },
@@ -185,7 +188,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         projectName={p.project?.name ?? null}
         revisionNumber={p.currentRevision?.number ?? null}
         verification={verification}
-        revisions={p.project ? { api: actionsApi, projectId: p.project.id, onRestored: p.adoptRevision } : undefined}
+        revisions={p.project ? { api: actionsApi, projectId: p.project.id, onRestored: p.adoptRevision, onOpenHistory: (opener) => setPanel({ kind: "history", opener }) } : undefined}
         projects={p.project ? { id: p.project.id, list: p.listProjects, onOpen: p.open, onNew: p.startNew } : undefined}
         menuItems={menuItems}
         exporter={p.project && p.currentRevision && <ExportButton projectId={p.project.id} projectName={p.project.name} revisionNumber={p.currentRevision.number} verification={verification} />}
@@ -220,6 +223,9 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
               error={references.error}
               busy={references.busy}
             />
+          )}
+          {panel.kind === "history" && p.project && p.currentRevision && (
+            <HistoryPanel api={actionsApi} projectId={p.project.id} currentNumber={p.currentRevision.number} onBack={closePanel} opener={panel.opener} onRestored={p.adoptRevision} onOverlay={setOverlay} />
           )}
           {panel.kind === "settings" &&
             (settings.settings ? (
@@ -272,6 +278,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         <Viewport
           parts={parts.filter((x) => !hiddenIds.has(x.id))}
           alsoHidden={hiddenIds}
+          diffOverlay={panel?.kind === "history" ? overlay : null}
           projectId={p.project?.id}
           revisionNumber={p.currentRevision?.number}
           helpRequest={helpRequest}

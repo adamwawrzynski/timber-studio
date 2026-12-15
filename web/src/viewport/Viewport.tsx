@@ -7,6 +7,8 @@ import { useReducedMotion } from "../state/useReducedMotion";
 import { CameraRig, type RigApi } from "./CameraRig";
 import { mouseButtonsFor, type Tool, type ViewName } from "./cameraMath";
 import { explodeOffsets } from "./explode";
+import type { OverlayPart } from "../history/overlay";
+import { DiffScene } from "./DiffScene";
 import { distanceMm, partGapMm } from "./measure";
 import { ExplodeSlider } from "./ExplodeSlider";
 import { ModelLayer, type SceneLayer } from "./ModelLayer";
@@ -45,6 +47,8 @@ interface Props {
   onToggleLock?: (partId: string, locked: boolean) => void;
   /** Bumped by the app (top-bar menu "Shortcuts") to open the shortcuts help. */
   helpRequest?: number;
+  /** History compare: draws these parts (diff outlines) instead of the model; null/absent = the normal view. */
+  diffOverlay?: OverlayPart[] | null;
 }
 
 export function ViewportControls({ reducedMotion, tool = "select" }: { reducedMotion: boolean; tool?: Tool }) {
@@ -60,7 +64,7 @@ const ORBIT_STEP = 0.15; // radians per arrow press
 const PAN_STEP = 0.1; // fraction of the camera distance
 const FOV = 45;
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0 }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0, diffOverlay }: Props) {
   const reducedMotion = useReducedMotion();
   const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
   const { to: toLayer, from: fromLayer, progress, tick } = useRevisionTransition(layer, reducedMotion);
@@ -208,7 +212,8 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
           <ambientLight intensity={0.8} />
           <directionalLight position={[3, 5, 2]} intensity={1.1} />
           <Grid args={[10, 10]} cellColor={sceneTheme.grid} sectionColor={sceneTheme.gridSection} fadeDistance={12} infiniteGrid />
-          <ModelLayer
+          {diffOverlay && <DiffScene overlay={diffOverlay} />}
+          {!diffOverlay && <ModelLayer
             layer={toLayer}
             loadModel={loadModel}
             selectedId={selectedId}
@@ -220,8 +225,8 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
             wireframe={wireframe}
             onSurfacePoint={onSurfacePoint}
             onFocusPart={focusPart}
-          />
-          {fromLayer && (
+          />}
+          {fromLayer && !diffOverlay && (
             <>
               <ModelLayer layer={fromLayer} loadModel={loadModel} selectedId={null} onSelect={onSelect} onClear={onClear} opacity={1 - progress} interactive={false} />
               <Ticker onTick={tick} />

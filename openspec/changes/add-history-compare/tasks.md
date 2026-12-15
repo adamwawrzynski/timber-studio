@@ -4,19 +4,19 @@
 - Scope: `web/src/history/**`, the `diffOverlay` prop in `web/src/viewport/**`, the `history` panel kind in `App.tsx`/`TopBar.tsx`, i18n keys `history.*`, `--diff-*` tokens. Not: menu, trace, inspector.
 
 ## 1. Foundations
-- [ ] 1.1 `--diff-added/-removed/-modified` in `tokens.css` if absent (check against MASTER.md; extend `tokens.test.ts`)
-- [ ] 1.2 `history/overlay.ts` pure `diffOverlay(a, b, diff)`; test `[WEB-FRONTEND-153.S1]` first
+- [x] 1.1 `--diff-added/-removed/-modified` in `tokens.css` if absent (check against MASTER.md; extend `tokens.test.ts`)
+- [x] 1.2 `history/overlay.ts` pure `diffOverlay(a, b, diff)`; test `[WEB-FRONTEND-153.S1]` first
 
 ## 2. Panel
-- [ ] 2.1 Tests (RED) `[WEB-FRONTEND-150.S1]`; `HistoryPanel` shell + App wiring + popover `onOpenHistory`
-- [ ] 2.2 Tests (RED) `[WEB-FRONTEND-151.S1]`; revision rows with verdict loading
-- [ ] 2.3 Tests (RED) `[WEB-FRONTEND-152.S1-S2]`; A/B picking
-- [ ] 2.4 Tests (RED) `[WEB-FRONTEND-154.S1-S2]`; What-changed card
-- [ ] 2.5 Tests (RED) `[WEB-FRONTEND-155.S1-S2]`; restore from the panel
+- [x] 2.1 Tests (RED) `[WEB-FRONTEND-150.S1]`; `HistoryPanel` shell + App wiring + popover `onOpenHistory`
+- [x] 2.2 Tests (RED) `[WEB-FRONTEND-151.S1]`; revision rows with verdict loading
+- [x] 2.3 Tests (RED) `[WEB-FRONTEND-152.S1-S2]`; A/B picking
+- [x] 2.4 Tests (RED) `[WEB-FRONTEND-154.S1-S2]`; What-changed card
+- [x] 2.5 Tests (RED) `[WEB-FRONTEND-155.S1-S2]`; restore from the panel
 
 ## 3. Viewport overlay
-- [ ] 3.1 Tests (RED) `[WEB-FRONTEND-153.S2]`; `Viewport` `diffOverlay` prop (solid/dashed/dotted outlines, muted unchanged), cleared on close
+- [x] 3.1 Tests (RED) `[WEB-FRONTEND-153.S2]`; `Viewport` `diffOverlay` prop (solid/dashed/dotted outlines, muted unchanged), cleared on close
 
 ## 4. Verify
-- [ ] 4.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-history-compare`
+- [x] 4.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-history-compare`
 - [ ] 4.2 Tick 3.3 in `docs/design/implementation-plan.md`; record "Side by side" decision (left out)

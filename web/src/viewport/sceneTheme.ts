@@ -5,4 +5,6 @@ export const sceneTheme = {
   selection: "#1F5C3F",
   hover: "#729581", // --hover (selection green at 60%) over the viewport background
   lock: "#5C5347",
+  // diff overlay colours, keyed by their tokens.css custom property
+  diff: { "--diff-added": "#1B6B41", "--diff-removed": "#A8231B", "--diff-modified": "#9A6200" } as Record<string, string>,
 } as const;

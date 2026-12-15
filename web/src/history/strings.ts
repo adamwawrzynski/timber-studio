@@ -1,0 +1,15 @@
+export const historyEn: Record<string, string> = {
+  "history.title": "History",
+  "history.back": "Back to chat",
+  "history.verdictError": "Could not load the verdict.",
+  "history.openTrace": "Open trace",
+  "history.openTraceLabel": "Open trace of Rev.{n}",
+  "history.setA": "Set as A",
+  "history.setALabel": "Set as A, Rev.{n}",
+  "history.setB": "Set as B",
+  "history.setBLabel": "Set as B, Rev.{n}",
+  "history.nothingToCompare": "Nothing to compare",
+  "history.changed": "What changed",
+  "history.preserved": "{n} requirements preserved",
+  "history.restoreResult": "Restore result",
+};

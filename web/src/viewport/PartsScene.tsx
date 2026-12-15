@@ -1,4 +1,5 @@
 import { Edges } from "@react-three/drei";
+import type { ReactNode } from "react";
 import type { Part } from "../api/types";
 import { LockMark } from "./LockMark";
 import { partToMesh } from "./partToMesh";
@@ -17,9 +18,11 @@ interface Props extends SceneToolProps {
   /** Cross-fade: the outgoing scene is rendered non-interactive with a falling opacity. */
   opacity?: number;
   interactive?: boolean;
+  /** Extra children of each part's mesh (the diff overlay's outline). */
+  decorate?: (part: Part) => ReactNode;
 }
 
-export function PartsScene({ parts, selectedId, onSelect, onClear, opacity = 1, interactive = true, offsetsMm, hiddenIds, wireframe, onSurfacePoint, onFocusPart }: Props) {
+export function PartsScene({ parts, selectedId, onSelect, onClear, opacity = 1, interactive = true, offsetsMm, hiddenIds, wireframe, onSurfacePoint, onFocusPart, decorate }: Props) {
   return (
     // A click that hits no child lands on the group's onPointerMissed -> clear the selection.
     <group onPointerMissed={interactive ? onClear : undefined}>
@@ -57,6 +60,7 @@ export function PartsScene({ parts, selectedId, onSelect, onClear, opacity = 1, 
             {mesh.kind !== "cylinder" && mesh.kind !== "tapered_leg" && <boxGeometry args={mesh.size} />}
             <meshStandardMaterial color={mesh.color} transparent={opacity < 1} opacity={opacity} wireframe={wireframe} />
             {mesh.locked && <LockMark padlockAt={[0, mesh.kind === "tapered_leg" ? 0.5 + 0.04 / mesh.size[1] : mesh.size[1] / 2 + 0.04, 0]} />}
+            {decorate?.(part)}
             {part.id === selectedId && <Edges color={sceneTheme.selection} lineWidth={3} />}
           </mesh>
         );

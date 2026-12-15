@@ -26,11 +26,18 @@ describe("app menu wiring", () => {
   it("lists the available destinations in order and opens one", async () => {
     setup(true);
     await userEvent.click(await screen.findByRole("button", { name: "More" }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Requirements", "References", "Parts list", "Shortcuts", "Settings"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Compare revisions", "Requirements", "References", "Parts list", "Shortcuts", "Settings"]);
     await userEvent.click(screen.getByRole("menuitem", { name: "Shortcuts" }));
     expect(screen.getByTestId("viewport")).toHaveAttribute("data-help", "1");
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Requirements" }));
+    expect(await screen.findByRole("button", { name: /back/i })).toBeInTheDocument();
+  });
+
+  it("opens History from Compare revisions", async () => {
+    setup(true);
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Compare revisions" }));
     expect(await screen.findByRole("button", { name: /back/i })).toBeInTheDocument();
   });
 
