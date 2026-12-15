@@ -1,5 +1,6 @@
 """Adapter from the backend's RunContext to run_agent."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
@@ -20,12 +21,24 @@ class RunContextLike(Protocol):
     project: ProjectHandle
 
 
+def _with_brief(brief: Callable[[], str] | None, message: str) -> str:
+    block = brief() if brief else ""
+    return f"{block}\n\n{message}" if block else message
+
+
+_detached: set[asyncio.Task[None]] = (
+    set()
+)  # strong refs: a bare task can be garbage collected
+
+
 def make_runner(
     provider_factory: Callable[[], LLMProvider],
     tools: list[Tool],
     budget: Budget | Callable[[], Budget] | None = None,
     gate: CompletionGate | None = None,
     plan_check: Callable[[str, str], str | None] | None = None,
+    brief: Callable[[], str] | None = None,
+    learn: Callable[[str], Awaitable[None]] | None = None,
 ) -> Callable[[Any], Awaitable[None]]:
     async def runner(ctx: RunContextLike) -> None:
         try:
@@ -44,10 +57,10 @@ def make_runner(
                 {"status": "failed", "error": "ProviderUnavailable", "usage": usage},
             )
             return
-        await run_agent(
+        result = await run_agent(
             run_id=ctx.run_id,
             project_id=ctx.project_id,
-            user_message=ctx.user_message,
+            user_message=_with_brief(brief, ctx.user_message),
             provider=provider,
             tools=tools,
             project=HandleProjectState(ctx.project),
@@ -58,5 +71,9 @@ def make_runner(
             gate=gate,
             plan_check=plan_check,
         )
+        if learn and result.status == "completed":
+            task = asyncio.create_task(learn(ctx.project_id))
+            _detached.add(task)
+            task.add_done_callback(_detached.discard)
 
     return runner

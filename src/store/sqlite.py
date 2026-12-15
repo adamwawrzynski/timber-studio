@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from src.domain.events import AgentEvent
 from src.domain.models import Message, Part, Project, Revision, RevisionSummary
 from src.store.plans import PlanStore
+from src.store.preferences import PreferenceStore
 from src.store.references import ReferenceStore
 from src.store.requirements import RequirementStore
 from src.store.settings import SettingsStore
@@ -71,6 +72,7 @@ class Store:
         self.requirements = RequirementStore(self._db)
         self.references = ReferenceStore(self._db)
         self.plans = PlanStore(self._db)
+        self.preferences = PreferenceStore(self._db)
         self.app_settings = SettingsStore(self._db)
 
     def close(self) -> None:

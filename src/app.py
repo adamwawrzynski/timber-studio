@@ -17,6 +17,14 @@ from fastapi import FastAPI
 from src.agent.builtin_tools import default_tools
 from src.agent.furniture_tools import furniture_tools
 from src.agent.plan_tools import PlanFlow
+from src.agent.preference_brief import build_brief
+from src.agent.preference_learning import learn_preferences
+from src.agent.preference_llm import (
+    EXTRACTION_PROMPT,
+    LLMPreferenceExtractor,
+    extraction_model,
+)
+from src.agent.preference_tools import preference_tools
 from src.agent.prompts import SYSTEM_PROMPT
 from src.agent.providers.anthropic import DEFAULT_MODEL, AnthropicProvider
 from src.agent.providers.base import LLMProvider
@@ -95,6 +103,7 @@ def create_default_app() -> FastAPI:
     db_path = _env("TIMBER_DB") or "data/timber.db"
     budget = _budget()
     verify, warmup = _switch("TIMBER_VERIFY"), _switch("TIMBER_WARMUP")
+    learning = _switch("TIMBER_PREFERENCE_LEARNING")
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
     store = Store(db_path)
@@ -138,6 +147,24 @@ def create_default_app() -> FastAPI:
         # The first cadquery import takes seconds; pay it off the request path. Failure is the gate's INCONCLUSIVE.
         threading.Thread(target=_warm_up, args=(kernel,), daemon=True).start()
 
+    def extraction_provider() -> LLMProvider:
+        provider_cls = (
+            AnthropicProvider if settings.provider == "anthropic" else OpenAIProvider
+        )
+        return provider_cls(
+            api_key=current_key(settings),
+            model=extraction_model(
+                settings.provider, settings.model, _env("TIMBER_PREFERENCE_MODEL")
+            ),
+            system=EXTRACTION_PROMPT,
+        )
+
+    extractor = LLMPreferenceExtractor(extraction_provider) if learning else None
+
+    async def learn(project_id: str) -> None:
+        if extractor is not None and settings.provider != "scripted":
+            await learn_preferences(store, extractor, project_id)
+
     questions = QuestionBroker()
     plan = PlanFlow(store)
     readiness = ReadinessFlow(questions)
@@ -153,6 +180,7 @@ def create_default_app() -> FastAPI:
                     verify_design_tool(kernel, config),
                     *requirement_tools(store),
                     *reference_tools(store),
+                    *preference_tools(store),
                 ],
                 store,
                 settings,
@@ -168,12 +196,15 @@ def create_default_app() -> FastAPI:
             budget=lambda: Budget(settings.max_iterations, settings.max_tool_calls),
             gate=gate,
             plan_check=plan.open_steps,
+            brief=lambda: build_brief(store),
+            learn=learn if extractor else None,
         ),
         kernel=kernel,
         store=store,
         questions=questions,
     )
     app.state.provider_builder = lambda _settings: factory()
+    app.state.preference_extractor = extractor
     return app
 
 
