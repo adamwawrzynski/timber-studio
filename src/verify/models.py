@@ -42,6 +42,7 @@ class VerificationReport(BaseModel):
 class VerifyConfig(BaseModel):
     interference_tolerance_mm3: float = 1.0
     contact_tolerance_mm: float = 0.5
+    min_contact_area_mm2: float = 100.0  # edge or corner touching must not count as a joint
 
 
 _UNSETTLED = {CheckStatus.INCONCLUSIVE, CheckStatus.NOT_EVALUATED, CheckStatus.STALE}

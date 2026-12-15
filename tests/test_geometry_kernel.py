@@ -182,6 +182,17 @@ def test_overlap_is_symmetric_and_unknown_ids_rejected(kernel):
     assert err2.value.part_id == "QQ"
 
 
+@pytest.mark.requirement("GEOMETRY-004.S5")
+def test_contact_area(kernel):
+    full = kernel.build(kernel_pair(100)).contact_area_mm2("A", "B", 0.5)
+    assert abs(full - 10_000) <= EPS
+    assert kernel.build(kernel_pair(105)).contact_area_mm2("A", "B", 0.5) == 0
+    shifted = [box("A", (100, 100, 100)), box("B", (100, 100, 100), (100, 50, 50))]
+    assert abs(kernel.build(shifted).contact_area_mm2("A", "B", 0.5) - 2_500) <= EPS
+    edge = [box("A", (100, 100, 100)), box("B", (100, 100, 100), (100, 100, 0))]
+    assert kernel.build(edge).contact_area_mm2("A", "B", 0.5) == 0
+
+
 def _signed_volume(mesh):
     v = mesh.vertices_mm
     total = 0.0

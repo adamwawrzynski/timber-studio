@@ -77,6 +77,9 @@ class FakeModel:
             raise self._distance_error
         return self._distance
 
+    def contact_area_mm2(self, a, b, tolerance_mm):
+        return 1e6
+
 
 class FakeKernel:
     def __init__(self, build_error=None, **model_kwargs):
@@ -192,6 +195,27 @@ def test_contact_tolerance_is_inclusive(kernel):
     assert by_id(verify_revision(revision(far), kernel))["connectivity"].status is (
         CheckStatus.FAIL
     )
+
+
+@pytest.mark.requirement("VERIFY-005.S4")
+def test_edge_and_corner_contact_do_not_connect(kernel):
+    # P-002 touches P-001 only along an edge (x and z both flush), P-003 only at a corner.
+    edge = [box("P-001", 0), Part(**{**box("P-002", 100).model_dump(), "position_mm": [100, 0, 100]})]
+    corner = [box("P-001", 0), Part(**{**box("P-003", 100).model_dump(), "position_mm": [100, 100, 100]})]
+    for parts in (edge, corner):
+        check = by_id(verify_revision(revision(parts), kernel))["connectivity"]
+        assert check.status is CheckStatus.FAIL
+        assert check.part_ids == ["P-002" if parts is edge else "P-003"]
+
+
+@pytest.mark.requirement("VERIFY-005.S5")
+def test_tiny_face_contact_is_not_a_joint(kernel):
+    # 5 x 5 mm = 25 mm2 of face contact, below the 100 mm2 minimum
+    parts = [box("P-001", 0), Part(**{**box("P-002", 100, (100, 5, 5)).model_dump(), "position_mm": [100, 47.5, 47.5]})]
+    check = by_id(verify_revision(revision(parts), kernel))["connectivity"]
+    assert check.status is CheckStatus.FAIL
+    parts[1] = Part(**{**parts[1].model_dump(), "size_mm": [100, 20, 20], "position_mm": [100, 40, 40]})
+    assert by_id(verify_revision(revision(parts), kernel))["connectivity"].status is CheckStatus.PASS
 
 
 @pytest.mark.requirement("VERIFY-006.S1")

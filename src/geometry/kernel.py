@@ -44,6 +44,10 @@ class BuiltModel(Protocol):
 
     def distance_mm(self, a: str, b: str) -> float: ...
 
+    def contact_area_mm2(self, a: str, b: str, tolerance_mm: float) -> float:
+        """Largest-sum area where a face of `a` lies against a parallel face of `b` within `tolerance_mm`."""
+        ...
+
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh: ...
 
 

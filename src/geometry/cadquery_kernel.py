@@ -79,6 +79,23 @@ class _BuiltModel:
         return sa.distance(sb)
 
     @_locked
+    def contact_area_mm2(self, a: str, b: str, tolerance_mm: float) -> float:
+        # Boxes only: every face is planar, so a face pair is "in contact" when the planes are parallel
+        # and at most `tolerance_mm` apart; slide one face into the other's plane and intersect them.
+        sa, sb = self._get(a), self._get(b)
+        total = 0.0
+        for fa in sa.Faces():
+            na = fa.normalAt()
+            for fb in sb.Faces():
+                if abs(na.dot(fb.normalAt())) < 0.9999:
+                    continue
+                gap = (fb.Center() - fa.Center()).dot(na)
+                if abs(gap) > tolerance_mm:
+                    continue
+                total += fa.intersect(fb.translate(na * -gap)).Area()
+        return total
+
+    @_locked
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh:
         vertices, triangles = self._get(part_id).tessellate(tolerance_mm, 0.2)
         return Mesh(

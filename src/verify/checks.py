@@ -119,6 +119,17 @@ def part_interference(
     )
 
 
+def _supports(model: BuiltModel, a: str, b: str, cfg: VerifyConfig) -> bool:
+    """Parts hold each other only through real overlap or a face contact of at least min_contact_area_mm2."""
+    if model.common_volume_mm3(a, b) > cfg.interference_tolerance_mm3:
+        return True  # reported by part_interference; not additionally "floating"
+    return (
+        model.distance_mm(a, b) <= cfg.contact_tolerance_mm
+        and model.contact_area_mm2(a, b, cfg.contact_tolerance_mm)
+        >= cfg.min_contact_area_mm2
+    )
+
+
 def connectivity(
     model: BuiltModel, parts: list[Part], cfg: VerifyConfig
 ) -> CheckResult:
@@ -131,7 +142,7 @@ def connectivity(
         return x
 
     for a, b in combinations(parts, 2):
-        if model.distance_mm(a.id, b.id) <= cfg.contact_tolerance_mm:
+        if _supports(model, a.id, b.id, cfg):
             root[find(a.id)] = find(b.id)
     groups: dict[str, list[str]] = {}
     for p in parts:

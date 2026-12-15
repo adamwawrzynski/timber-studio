@@ -68,7 +68,7 @@ The required check `part_interference` SHALL evaluate every unordered pair of pa
 - **THEN** `part_interference` is `PASS`
 
 ### Requirement: VERIFY-005 — connectivity finds floating parts
-The required check `connectivity` SHALL build a graph over the parts with an edge when `distance_mm` is at most `VerifyConfig.contact_tolerance_mm` (default 0.5) and SHALL be `PASS` when the graph has one connected component (a single part qualifies). Otherwise it SHALL be `FAIL`, `details.components` listing the components (largest first, ids sorted within a component) and `part_ids` listing the parts outside the largest component (ties: the component with the smallest first id is kept).
+The required check `connectivity` SHALL build a graph over the parts with an edge when two parts overlap by more than `interference_tolerance_mm3`, or when `distance_mm` is at most `VerifyConfig.contact_tolerance_mm` (default 0.5) AND `contact_area_mm2` (parallel faces within that tolerance) is at least `VerifyConfig.min_contact_area_mm2` (default 100), so edge or corner touching is not a joint, and SHALL be `PASS` when the graph has one connected component (a single part qualifies). Otherwise it SHALL be `FAIL`, `details.components` listing the components (largest first, ids sorted within a component) and `part_ids` listing the parts outside the largest component (ties: the component with the smallest first id is kept).
 
 #### Scenario: VERIFY-005.S1 — A touching chain is connected
 - **WHEN** three boxes touch end to end along x
@@ -81,6 +81,14 @@ The required check `connectivity` SHALL build a graph over the parts with an edg
 #### Scenario: VERIFY-005.S3 — The contact tolerance is inclusive
 - **WHEN** two boxes are 0.4 mm apart, and two others are 0.6 mm apart, with the default tolerance
 - **THEN** the first design is `PASS` and the second is `FAIL`
+
+#### Scenario: VERIFY-005.S4 — Edge or corner contact does not connect
+- **WHEN** a box touches another only along an edge, or only at a corner
+- **THEN** `connectivity` is `FAIL` and `part_ids` names that box
+
+#### Scenario: VERIFY-005.S5 — A tiny face contact is not a joint
+- **WHEN** a 5 x 5 mm end face (25 mm2) rests against another box, and then a 20 x 20 mm one (400 mm2)
+- **THEN** `connectivity` is `FAIL` for the first and `PASS` for the second
 
 ### Requirement: VERIFY-006 — Checks that are not implemented yet are listed as NOT_EVALUATED
 Every report SHALL end with the non-required checks `external_dimensions`, `joint_fit` and `structural_analysis`, in that order, with status `NOT_EVALUATED` and a message stating why (no requirements are recorded yet, no joints are modelled, no analysis exists), so that a `PASS` verdict never implies they were checked. The order of all checks in a report SHALL be: `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `external_dimensions`, `joint_fit`, `structural_analysis`.
