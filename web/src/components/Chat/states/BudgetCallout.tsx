@@ -7,9 +7,11 @@ interface Props {
   /** Latest revision number, or null when the run produced none. */
   revisionNumber: number | null;
   onStopHere: () => void;
+  /** Starts a new run (fresh budget) that picks the task up where it stopped. */
+  onContinue: () => void;
 }
 
-export function BudgetCallout({ iterations, revisionNumber, onStopHere }: Props) {
+export function BudgetCallout({ iterations, revisionNumber, onStopHere, onContinue }: Props) {
   const body =
     revisionNumber === null
       ? t("state.budgetBodyNoRev", { n: iterations })
@@ -21,6 +23,9 @@ export function BudgetCallout({ iterations, revisionNumber, onStopHere }: Props)
         <p className="state-callout__title">{t("state.budget")}</p>
         <p className="state-callout__body">{body}</p>
         <div className="state-callout__actions">
+          <button type="button" className="state-callout__button" onClick={onContinue}>
+            {t("state.continue")}
+          </button>
           <button type="button" className="state-callout__button" onClick={onStopHere}>
             {t("state.stopHere")}
           </button>

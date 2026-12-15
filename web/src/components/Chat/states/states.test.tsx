@@ -54,13 +54,16 @@ describe("connection-lost state", () => {
 
 describe("budget-reached state", () => {
   it("[WEB-FRONTEND-013.S1] states iterations and the saved revision, and Stop here dismisses it", async () => {
+    const onContinue = vi.fn();
     function Harness() {
       const [open, setOpen] = useState(true);
-      return open ? <BudgetCallout iterations={8} revisionNumber={7} onStopHere={() => setOpen(false)} /> : null;
+      return open ? <BudgetCallout iterations={8} revisionNumber={7} onStopHere={() => setOpen(false)} onContinue={onContinue} /> : null;
     }
     render(<Harness />);
     expect(screen.getByText("Budget reached.")).toBeInTheDocument();
     expect(screen.getByText(/8 iterations/)).toHaveTextContent("Rev.07");
+    await userEvent.click(screen.getByRole("button", { name: "Continue with more budget" }));
+    expect(onContinue).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("button", { name: "Stop here" }));
     expect(screen.queryByText("Budget reached.")).toBeNull();
   });
