@@ -210,6 +210,12 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
     [api],
   );
 
+  /** Makes `revision` the current one (restore, lock); later run reports only refetch newer revisions. */
+  const adoptRevision = useCallback((revision: Revision) => {
+    requestedRevision.current = Math.max(requestedRevision.current, revision.number);
+    setData((d) => (d ? { ...d, revision } : d));
+  }, []);
+
   return {
     project: data?.project ?? null,
     currentRevision: data?.revision ?? null,
@@ -222,6 +228,7 @@ export function useProject(api: ProjectApi = client, storage: KeyValueStore = wi
     send,
     cancel,
     reportRun,
+    adoptRevision,
     open,
     startNew,
     listProjects,

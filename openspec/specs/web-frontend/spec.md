@@ -146,7 +146,7 @@ The chat SHALL show, in order, each stored user message followed by the card of 
 - **THEN** the chat shows the user message followed by a "Run #1" card labelled "failed"
 
 ### Requirement: WEB-FRONTEND-009 — Viewport rendering of parts
-The viewport SHALL render the current revision's parts as boxes: millimetres converted to scene metres (÷1000), y up, `position_mm` as the box centre, `rotation_deg` converted to radians, colour from `color`. With no parts it SHALL show an empty-state text. On `revision.created` the app SHALL fetch `GET /api/projects/{id}/revisions/{number}` and replace the displayed parts only once the fetch succeeds, so the scene is never empty between revisions.
+The viewport SHALL render the current revision's parts according to their `kind` (box, cylinder, tapered leg): millimetres converted to scene metres (÷1000), y up, `position_mm` as the shape centre, `rotation_deg` converted to radians, colour from `color`. With no parts it SHALL show an empty-state text. On `revision.created` the app SHALL fetch `GET /api/projects/{id}/revisions/{number}` and replace the displayed parts only once the fetch succeeds, so the scene is never empty between revisions.
 
 #### Scenario: WEB-FRONTEND-009.S1 — Part to mesh mapping
 - **WHEN** a part has `size_mm [600, 18, 300]`, `position_mm [0, 450, 0]`, `rotation_deg [0, 90, 0]` and colour `#B98A4E`
@@ -159,6 +159,10 @@ The viewport SHALL render the current revision's parts as boxes: millimetres con
 #### Scenario: WEB-FRONTEND-009.S3 — Revision swap keeps the scene populated
 - **WHEN** `revision.created` arrives while parts of revision 1 are displayed
 - **THEN** revision 1 stays displayed until the revision 2 request resolves, then revision 2's parts replace it, and a failed request keeps revision 1 and shows an alert
+
+#### Scenario: WEB-FRONTEND-009.S4 — Kinds map to shapes
+- **WHEN** `partToMesh` maps a `cylinder` part and a `tapered_leg` part with `taper_ratio 0.5`, and a part without `kind` extras
+- **THEN** the specs carry `kind` "cylinder" and "tapered_leg" with the same size, position and rotation mapping as boxes, the tapered one with `taper` 0.5, and the plain part has `taper` 1
 
 ### Requirement: WEB-FRONTEND-010 — Part selection and context chip
 Clicking a part SHALL select it, outline it with the selection style and show a card with its name, id in monospace, material and dimensions. Clicking empty space or pressing Escape SHALL clear the selection. A selected part SHALL appear in the composer as a removable chip `@P-001 Name`, and the text sent for the next message SHALL be prefixed with `@P-001 `. A selection whose part is absent from a newer revision MUST be cleared.
@@ -338,11 +342,11 @@ For a step satisfying `isVerificationStep`, the drawer's Details tab SHALL show,
 - **THEN** no check list or verdict pill is rendered and the Input and Output JSON are shown as before
 
 ### Requirement: WEB-FRONTEND-034 — The top bar shows whether the current design is verified
-`api/client.ts` SHALL provide `getVerification(projectId)` calling `GET /api/projects/{id}/verification` and returning `{ revision_number: number | null, report: VerificationReport | null, stale: boolean }`. A `useVerification` hook SHALL fetch it on mount and again whenever the current revision number changes or the number of finished runs changes, ignoring responses that were superseded by a newer request, and keep the last good value when a request fails. `TopBar` SHALL show a verification chip after the revision label, only when a revision exists: the pill for the report's verdict when `stale` is false, the stale pill (with the report's revision) when `stale` is true, and the "Not verified" pill when `report` is `null`. The chip SHALL sit in a `role="status"` element so a change is announced politely.
+`api/client.ts` SHALL provide `getVerification(projectId)` calling `GET /api/projects/{id}/verification` and returning `{ revision_number: number | null, report: VerificationReport | null, stale: boolean }`. A `useVerification` hook SHALL fetch it on mount and again whenever the current revision number changes or the number of finished runs changes, ignoring responses that were superseded by a newer request, and keep the last good value when a request fails. `TopBar` SHALL show a verification chip inside the revision button (WEB-FRONTEND-060), only when a revision exists: the pill for the report's verdict when `stale` is false, the stale pill (with the report's revision) when `stale` is true, and the "Not verified" pill when `report` is `null`. The revision button (WEB-FRONTEND-060) SHALL sit inside a `role="status"` element so a change is announced politely.
 
 #### Scenario: WEB-FRONTEND-034.S1 — A current report shows its verdict
 - **WHEN** the project has revision 6 and the endpoint answers a non-stale report with verdict `PASS`
-- **THEN** the top bar shows "Rev.06" followed by the "Pass" pill inside a `role="status"` element
+- **THEN** the top bar shows, inside a `role="status"` element, the revision button with "Rev.06" followed by the "Pass" pill
 
 #### Scenario: WEB-FRONTEND-034.S2 — A newer revision turns the chip stale
 - **WHEN** the endpoint first answers a `PASS` report for revision 6 and, after the current revision becomes 7, answers `stale: true` with a report whose `revision_number` is 6
@@ -436,3 +440,129 @@ Choosing a project in the menu SHALL open it: load the project, its current revi
 #### Scenario: WEB-FRONTEND-051.S4 — A late response from the previous project is ignored
 - **WHEN** a revision request of the previous project's run is still pending, the user switches to another project, and the request then resolves with a revision of 5 parts
 - **THEN** the viewport still shows the new project's parts and the composer is ready to send
+
+### Requirement: WEB-FRONTEND-070 — The Parts panel is the accessible equivalent of the 3D scene
+A "Parts" button over the viewport SHALL toggle a Parts panel (not a permanent panel; `aria-expanded`; `Esc` closes it and that `Esc` SHALL NOT also clear the part selection, WEB-FRONTEND-010). The panel SHALL list the current revision's parts, one row each with name, mono id, kind, material, a status line (the failing required checks that name the part in the current non-stale report, as text with a status shape; "No issues found" otherwise), a visibility toggle and a lock toggle (both buttons with `aria-pressed`, ≥ 44 px, labelled with the part name). Rows SHALL be a single tab stop with arrow-key (Up/Down, Home/End) navigation; activating a row or moving to it SHALL select that part exactly like clicking it in the scene, and a part selected in the scene SHALL be marked current in the list. Hiding a part SHALL remove it from the viewport without changing the revision; the lock toggle SHALL call the lock endpoint and, on success, adopt the returned revision through the same `adoptRevision` as a restore (WEB-FRONTEND-063); a failure SHALL show a `role="alert"` message and leave the toggle unchanged.
+
+#### Scenario: WEB-FRONTEND-070.S1 — Rows show the parts and stay in sync with the selection
+- **WHEN** the panel opens for a revision of three parts and the user selects the second row, and later a part is selected in the scene
+- **THEN** each row shows name, id, kind and material, selecting the row selects that part id for the viewport and composer, and the scene-selected part's row has `aria-current="true"`
+
+#### Scenario: WEB-FRONTEND-070.S2 — Keyboard navigation
+- **WHEN** focus is on the first row and ArrowDown, End, ArrowUp and Home are pressed
+- **THEN** focus moves to the second, last, second and first row, only the focused row is in the tab order, and Enter selects the focused part
+
+#### Scenario: WEB-FRONTEND-070.S3 — A failing check marks its part
+- **WHEN** the current report has a failing required `part_interference` check naming `P-002`, and a stale report names `P-003`
+- **THEN** the `P-002` row shows the check id with a failure shape and label, the other rows show "No issues found", and stale reports mark no row
+
+#### Scenario: WEB-FRONTEND-070.S4 — Visibility toggle hides without changing the revision
+- **WHEN** the visibility toggle of `P-001` is pressed
+- **THEN** `aria-pressed` flips, the viewport receives the parts without `P-001`, and the revision number and the other rows are unchanged
+
+#### Scenario: WEB-FRONTEND-070.S5 — Lock toggle uses the endpoint and surfaces failures
+- **WHEN** the lock toggle of `P-002` is pressed and the backend answers a new revision with that part locked, and again when the request fails with 409
+- **THEN** `lockPart(projectId, "P-002", true)` was called, the new revision is adopted and the toggle is pressed; after the failure a `role="alert"` message shows and the toggle is not pressed
+
+### Requirement: WEB-FRONTEND-071 — Locked parts are visible in the scene and on the selection card
+`partToMesh` SHALL expose `locked` for a part; `PartsScene` SHALL draw a locked part with a dashed outline in the `--lock` colour (`sceneTheme.lock`, value of the `--lock` token `#5C5347`) and a padlock marker, selection and hover styling still applying. The selection card SHALL show a "Locked" label with a padlock shape for a locked part and a Lock / Unlock button (wired to the same endpoint as the panel) when a handler is supplied. `tokens.css` SHALL define `--lock: #5C5347`.
+
+#### Scenario: WEB-FRONTEND-071.S1 — Mesh spec and token carry the lock
+- **WHEN** a locked and an unlocked part are mapped with `partToMesh`, and `tokens.css` and `sceneTheme` are read
+- **THEN** the mesh specs have `locked` true and false, `tokens.css` defines `--lock` as `#5C5347` and `sceneTheme.lock` equals it
+
+#### Scenario: WEB-FRONTEND-071.S2 — The selection card offers Lock and Unlock
+- **WHEN** the card renders for an unlocked part and for a locked part with a toggle handler
+- **THEN** the first has a "Lock" button, the second shows the text "Locked" with an `svg` and an "Unlock" button, and activating each calls the handler with the opposite state
+
+### Requirement: WEB-FRONTEND-072 — A lock is suggested when the user says parts must stay
+After a user message that contains at least one `@P-xxx` mention of an unlocked part of the current revision together with a keep phrase (`keep`, `leave`, `don't move`, `do not move`, `don't change`, `unchanged`, `fixed`), the composer area SHALL show, once the message was sent, the suggestion "Lock P-010, P-011? [Lock] [No]". **Lock** SHALL lock the named parts (one lock request per part), **No** SHALL dismiss the suggestion for that message, and a message without such a mention and phrase SHALL show no suggestion. The suggestion SHALL be a region with a text equivalent (not colour alone) and be dismissed when the project changes. (Shortcut: the phrase list is English only, like the rest of the catalog.)
+
+#### Scenario: WEB-FRONTEND-072.S1 — Detection of the keep phrase and the mentioned parts
+- **WHEN** the detector reads "move the top shelf up, keep @P-010 and @P-011 where they are", "move @P-010 up" and "keep the legs" against a revision where `P-011` is already locked
+- **THEN** it returns `["P-010"]`, `[]` and `[]`
+
+#### Scenario: WEB-FRONTEND-072.S2 — Lock and No
+- **WHEN** the suggestion for `P-010` and `P-012` is shown and Lock is pressed, and for another message No is pressed
+- **THEN** `lockPart` is called once for each part and the suggestion disappears; after No the suggestion disappears and `lockPart` is not called
+
+### Requirement: WEB-FRONTEND-060 — The revision and checks are one button
+`TopBar` SHALL render, when a revision exists, a single `<button>` named by the revision label and the verification state: `Rev.NN`, the verification chip of WEB-FRONTEND-034 (the verdict pill with its shape and label, WEB-FRONTEND-031) and, for a non-stale report, the text `<passed> of <required> checks` where `required` is the number of `required` checks of the report and `passed` how many of them are `PASS`. A stale report SHALL show the stale shape with "Stale" and the struck-through revision instead of the count; a missing report SHALL show "Not verified". The button SHALL carry `aria-haspopup="dialog"` and `aria-expanded`, be at least 44 px high, and it SHALL sit inside the `role="status"` element of WEB-FRONTEND-034 (a status role is not valid on a button itself).
+
+#### Scenario: WEB-FRONTEND-060.S1 — A verified design reads "3 of 4 checks"
+- **WHEN** the top bar renders revision 6 with a non-stale report of four required checks, three `PASS` and one `FAIL`
+- **THEN** one button contains "Rev.06", the "Needs repair" pill (a failing required check) and "3 of 4 checks", and `aria-expanded` is `false`
+
+#### Scenario: WEB-FRONTEND-060.S2 — Stale and unverified states have no count
+- **WHEN** the top bar renders a stale report of revision 5 while revision 6 is current, and a revision whose report is `null`
+- **THEN** the first button shows "Stale" with "Rev.05" struck through and no "checks" count, the second shows "Not verified" and no count
+
+### Requirement: WEB-FRONTEND-061 — The popover lists checks and revisions
+Activating the button SHALL open a popover (`role="dialog"`, labelled, no scrim, the viewport stays live) holding: the checks of the current report, one row per check with the status as shape plus label (six distinct shapes), the check id, its message and part ids, and a "required" marker; and the revisions newest first (`GET /revisions`), each row with `Rev.NN`, its summary, the number of parts, and the buttons **Compare** and **Restore** (the current revision has neither). The link "Open full history" SHALL be rendered only when an `onOpenHistory` handler is supplied. While the lists load the popover SHALL show a loading line, and a failed load SHALL show an error line with a retry.
+
+#### Scenario: WEB-FRONTEND-061.S1 — All six statuses are visible with distinct shapes
+- **WHEN** the popover opens for a fixture report with one check per status (`PASS`, `FAIL`, `WARNING`, `NOT_EVALUATED`, `INCONCLUSIVE`, `STALE`)
+- **THEN** six rows show six different status labels, each with its own `svg` shape, and the required checks are marked "required"
+
+#### Scenario: WEB-FRONTEND-061.S2 — Revisions, actions and the history link
+- **WHEN** the popover opens for a project with revisions 1 to 3 (current 3) without an `onOpenHistory` handler, and again with one
+- **THEN** the list shows Rev.03, Rev.02, Rev.01 in that order, Rev.01 and Rev.02 each have "Compare" and "Restore", Rev.03 has neither, and "Open full history" appears only in the second case and calls the handler
+
+#### Scenario: WEB-FRONTEND-061.S3 — Loading and failure of the revision list
+- **WHEN** the revision request is pending and later a second popover open fails with a network error
+- **THEN** the popover first shows a loading line, and after the failure an error line with a "Retry" button that requests the list again
+
+### Requirement: WEB-FRONTEND-062 — The popover is keyboard and screen-reader operable
+Opening the popover SHALL move focus to its first focusable element; Tab and Shift+Tab SHALL cycle within it; `Esc` SHALL close it and return focus to the button, and that `Esc` SHALL NOT also clear the part selection (WEB-FRONTEND-010) or close the step drawer; a pointer press outside SHALL close it without stealing focus; the button toggles it. The popover SHALL be named through `aria-labelledby`, every action button SHALL be at least 44 px high and have a visible focus style, and no action SHALL rely on colour alone.
+
+#### Scenario: WEB-FRONTEND-062.S1 — Focus enters, is trapped, and returns on Escape
+- **WHEN** the button is activated by keyboard, Tab is pressed past the last focusable element, and then `Esc` is pressed
+- **THEN** focus first lands inside the dialog, Tab wraps to the first element, the dialog closes on `Esc` and the button has focus again with `aria-expanded` back to `false`
+
+#### Scenario: WEB-FRONTEND-062.S2 — Outside press closes
+- **WHEN** the popover is open and the user presses outside it
+- **THEN** it closes and `aria-expanded` is `false`
+
+### Requirement: WEB-FRONTEND-063 — Restore adopts the new revision
+**Restore** SHALL call `POST /revisions/{n}/restore`; on success the returned revision SHALL become the current revision of the project (viewport, top bar and chat context follow it through `adoptRevision` in `useProject`), the verification SHALL be refetched because the revision number changed, the popover SHALL close and the new revision SHALL be announced politely ("Restored from Rev.NN as Rev.MM"). On failure the popover SHALL stay open with the message in a `role="alert"` element and the current revision SHALL be unchanged. While the request is pending the Restore buttons SHALL be disabled.
+
+#### Scenario: WEB-FRONTEND-063.S1 — A successful restore changes the current revision
+- **WHEN** Restore is activated on Rev.01 while Rev.03 is current and the backend answers revision 4
+- **THEN** `restoreRevision(projectId, 1)` was called once, the top-bar button now reads "Rev.04", the popover is closed and the announcement mentions Rev.01 and Rev.04
+
+#### Scenario: WEB-FRONTEND-063.S2 — A failed restore keeps everything as it was
+- **WHEN** the restore request fails with status 409
+- **THEN** the popover stays open, a `role="alert"` element shows the backend message, and the button still reads "Rev.03"
+
+### Requirement: WEB-FRONTEND-064 — Compare summarises a revision against the current one
+**Compare** on a revision SHALL expand, below its row, a summary read from `GET /revisions/{n}/diff/{current}` and `GET /revisions/{n}/verification`: the counts of added, removed and modified parts (as text, never colour alone), the part ids of each non-empty group, and the verdict of that revision's report as a verdict pill ("Not verified" when it has none). Activating Compare again collapses it (`aria-expanded`). A failed request SHALL show an inline error and keep the row usable.
+
+#### Scenario: WEB-FRONTEND-064.S1 — Compare shows counts and the other revision's verdict
+- **WHEN** Compare is activated on Rev.01 while Rev.03 is current, the diff answers one added, one removed and two modified parts and Rev.01's report has verdict `REPAIR`
+- **THEN** the row expands with "1 added", "1 removed", "2 modified", the part ids and the "Needs repair" pill, and `aria-expanded` is `true`
+
+#### Scenario: WEB-FRONTEND-064.S2 — Compare failure is local
+- **WHEN** the diff request fails
+- **THEN** an inline error appears in that row, the other rows and the Restore button still work
+
+### Requirement: WEB-FRONTEND-065 — API client for revision history
+`api/client.ts` SHALL provide `listRevisions(projectId)`, `restoreRevision(projectId, n)` (POST), `getRevisionDiff(projectId, a, b)` and `getRevisionVerification(projectId, n)` calling the endpoints of BACKEND-API-040, 041 and VERIFY-012, with the types `RevisionDiff` and `RevisionVerification` in `api/types.ts`.
+
+#### Scenario: WEB-FRONTEND-065.S1 — Calls hit the documented paths
+- **WHEN** the four functions are called with a stubbed `fetch`
+- **THEN** the requests are `GET /api/projects/p/revisions`, `POST /api/projects/p/revisions/2/restore`, `GET /api/projects/p/revisions/1/diff/3` and `GET /api/projects/p/revisions/2/verification`, and the parsed bodies are returned
+
+### Requirement: WEB-FRONTEND-080 — A waiting question is shown as a card and answered there
+While a step named `ask_user` of a run is `running`, the chat SHALL show a question card for that run (`role="group"`, labelled by the question; `aria-live="polite"` announcement "The agent has a question"): the question text, one button per option (≥ 44 px) and a free-text field with a "Send answer" button that is disabled while the field is blank. Choosing an option or sending text SHALL call `POST /api/runs/{id}/answer`, disable the card while the request is pending, and keep it visible until the step finishes; a failed request SHALL show a `role="alert"` message inside the card and re-enable it. The card SHALL not be rendered for a finished step or when the run is no longer running. `api/client.ts` SHALL provide `answerQuestion(runId, answer)`.
+
+#### Scenario: WEB-FRONTEND-080.S1 — Options and text answer the question
+- **WHEN** a running `ask_user` step with the question "Oak or pine?" and options "Oak", "Pine" is shown, and the user chooses "Oak"; and in another card types "ash" and sends
+- **THEN** `answerQuestion` is called with the run id and "Oak", and with "ash", and the buttons are disabled while pending
+
+#### Scenario: WEB-FRONTEND-080.S2 — Blank text cannot be sent, failures stay on the card
+- **WHEN** the field is empty or only spaces, and later a send fails with status 409
+- **THEN** "Send answer" is disabled in the first case, and after the failure a `role="alert"` message shows and the card is usable again
+
+#### Scenario: WEB-FRONTEND-080.S3 — Only a running question shows a card
+- **WHEN** the same `ask_user` step is finished, and when a different step is running
+- **THEN** no question card is rendered

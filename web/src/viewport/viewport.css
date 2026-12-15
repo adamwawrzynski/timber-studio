@@ -98,3 +98,10 @@
 .selection-card__meta dd {
   margin: 0;
 }
+.selection-card__locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--lock);
+  font-size: var(--text-meta);
+}

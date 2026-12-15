@@ -34,6 +34,7 @@
   --vp-bg: linear-gradient(#EFEBE3, #E4DED1);
   --vp-grid: #D9D2C3;
   --sel: #1F5C3F;
+  --lock: #5C5347;
 
   /* Typography */
   --font-ui: "Inter Variable", system-ui, sans-serif;

@@ -1,8 +1,11 @@
 import { TreePine } from "lucide-react";
-import type { ProjectSummary, VerificationAnswer } from "../api/types";
+import { useCallback, useRef, useState } from "react";
+import type { ProjectSummary, Revision, VerificationAnswer } from "../api/types";
 import { t } from "../i18n/t";
-import { VerdictPill } from "../verification/VerdictPill";
+import { RevisionButton } from "../revisions/RevisionButton";
+import { RevisionPopover, type RevisionsApi } from "../revisions/RevisionPopover";
 import { ProjectMenu } from "./ProjectMenu";
+import "../revisions/revisions.css";
 import "./TopBar.css";
 
 const TABS = [
@@ -13,12 +16,6 @@ const TABS = [
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function VerificationChip({ answer }: { answer: VerificationAnswer }) {
-  const { report } = answer;
-  if (report === null) return <VerdictPill verdict="none" />;
-  return answer.stale ? <VerdictPill verdict="stale" revision={report.revision_number} /> : <VerdictPill verdict={report.verdict} />;
-}
-
 export interface ProjectActions {
   id: string;
   list: () => Promise<ProjectSummary[]>;
@@ -26,17 +23,34 @@ export interface ProjectActions {
   onNew: () => void;
 }
 
+export interface RevisionActions {
+  api: RevisionsApi;
+  projectId: string;
+  onRestored: (revision: Revision) => void;
+  /** The "Open full history" link is rendered only when this is given (History panel, Phase 3.3). */
+  onOpenHistory?: () => void;
+}
+
 export function TopBar({
   projectName,
   revisionNumber,
   verification,
   projects,
+  revisions,
 }: {
   projectName: string | null;
   revisionNumber: number | null;
   verification?: VerificationAnswer | null;
   projects?: ProjectActions;
+  revisions?: RevisionActions;
 }) {
+  const [open, setOpen] = useState(false);
+  const [restored, setRestored] = useState("");
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback((refocus: boolean) => {
+    setOpen(false);
+    if (refocus) button.current?.focus();
+  }, []);
   return (
     <header className="topbar">
       <div className="topbar__brand">
@@ -61,12 +75,29 @@ export function TopBar({
         ))}
       </div>
       {revisionNumber !== null && (
-        <span className="topbar__revision">{t("topbar.revision", { n: pad(revisionNumber) })}</span>
-      )}
-      {revisionNumber !== null && (
-        <span role="status" aria-label={t("topbar.verification")} className="topbar__verification">
-          {verification && <VerificationChip answer={verification} />}
-        </span>
+        <div className="topbar__revwrap">
+          <span role="status" aria-label={t("topbar.verification")} className="topbar__verification">
+            <RevisionButton ref={button} revisionNumber={revisionNumber} verification={verification} expanded={open} onClick={() => setOpen((o) => !o)} />
+          </span>
+          <span aria-live="polite" className="sr-only">
+            {restored}
+          </span>
+          {open && revisions && (
+            <RevisionPopover
+              api={revisions.api}
+              projectId={revisions.projectId}
+              currentNumber={revisionNumber}
+              verification={verification}
+              onClose={close}
+              onOpenHistory={revisions.onOpenHistory}
+              onRestored={(revision, from) => {
+                revisions.onRestored(revision);
+                setRestored(t("revisions.restored", { from: pad(from), to: pad(revision.number) }));
+                close(true);
+              }}
+            />
+          )}
+        </div>
       )}
     </header>
   );

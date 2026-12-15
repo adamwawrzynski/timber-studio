@@ -137,3 +137,26 @@ Everything above stays valid. These three changes (`add-geometry-kernel`, `add-v
   report as it was when the step ran (history, never relabelled). The top-bar chip uses `GET /projects/{id}/verification` (`{ revision_number|null, report|null, stale }`), re-read when the
   current revision number changes and when a run ends; `stale: true` means verdict `INCONCLUSIVE` with every check `STALE`, so the chip shows "Stale" plus the report's own revision struck
   through. Labels: Pass / Needs repair / Inconclusive / Stale / Not verified, each with its own shape icon (never colour alone).
+
+## M3 additions: revisions, locks, furniture tools, question card (specs `add-revision-history-api`, `add-revision-popover`, `add-part-lock`, `add-furniture-tools`)
+
+No event type and no event schema change. New HTTP endpoints (prefix `/api`):
+
+| Method + path | Behaviour |
+|---|---|
+| `POST /projects/{id}/revisions/{n}/restore` | 201 `Revision`: a **new** revision copying revision `n`'s parts, `run_id` null, `summary = "Restored from Rev.NN"`; nothing is deleted or rewritten; 404 unknown, 409 while a run is active |
+| `GET /projects/{id}/revisions/{a}/diff/{b}` | `{ from, to, added: [part_id], removed: [part_id], modified: [{ part_id, fields: [str] }], requirements_preserved: null }` (the count is filled when requirements exist, Phase 5.2); added/removed swap when `a` and `b` swap |
+| `GET /projects/{id}/revisions/{n}/verification` | `{ revision_number, report: VerificationReport\|null, stale: false }`: the newest valid `verify_design` output bound to revision `n`; `null` for a never-verified revision (for example a restored one) |
+| `POST /projects/{id}/parts/{part_id}/lock` `{ locked: bool }` | 200 `Revision`: a new revision (`Lock P-003` / `Unlock P-003`) with the flag flipped, or the current revision when nothing changes; 404 unknown project/part, 409 while a run is active |
+| `POST /runs/{run_id}/answer` `{ answer }` | 202; delivers the answer (1 to 2000 characters) to the `ask_user` question the run waits on; 404 unknown run, 409 nothing waits, 422 blank/too long |
+
+Domain additions (`Part`): `locked: bool = false` (user-set; the harness raises `PartLocked` for any agent mutation, which reaches the model as a tool error and creates no revision),
+`kind: "box"|"cylinder"|"tapered_leg"` (cylinder: axis y, `size_mm = [d, h, d]`; tapered leg narrows towards the floor), `taper_ratio: 0.1..1 = 1` (tapered_leg only), `joints: [Joint]`.
+`Joint { id: "J-001", kind: "tenon"|"dowel"|"screw", role: "tenon"|"mortise"|"hole", with_part, position_mm, axis: "x"|"y"|"z", width_mm, thickness_mm|null, length_mm }` is stored on **both** joined parts (same id).
+Older stored revisions without these fields read back with the defaults.
+
+Agent tools added: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part`, `add_joint`, `ask_user`. Each successful mutating call creates exactly one revision.
+`ask_user` has no dedicated event: the step named `ask_user` carries `input { question, options[] }` while it runs and `output { answer }` when finished; the web shows a question card while that step is `running`.
+
+Verification report: checks are now `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity` (required), `external_dimensions` (required only when `VerifyConfig.dimension_targets` is set,
+otherwise `NOT_EVALUATED`), `stock_fit` (WARNING at most), `tool_access` (WARNING at most), `structural_analysis` (`NOT_EVALUATED`). `joint_fit` no longer exists.

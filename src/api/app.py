@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 
+from src.agent.questions import QuestionBroker
 from src.api.geometry_routes import make_geometry_router
 from src.api.manager import RunManager
+from src.api.parts_routes import make_parts_router
+from src.api.question_routes import make_question_router
+from src.api.revisions_routes import make_revisions_router
 from src.api.routes import router
 from src.api.runs import AgentRunner, Settings
 from src.api.verification_routes import make_verification_router
@@ -16,6 +20,7 @@ def create_app(
     runner: AgentRunner | None = None,
     cancel_grace_s: float = 5.0,
     kernel: GeometryKernel | None = None,
+    questions: QuestionBroker | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Timber Studio")
     app.state.settings = settings or Settings()
@@ -27,4 +32,10 @@ def create_app(
     app.include_router(router, prefix="/api")
     app.include_router(make_geometry_router(app.state.store, kernel), prefix="/api")
     app.include_router(make_verification_router(app.state.store), prefix="/api")
+    app.include_router(make_revisions_router(app.state.store), prefix="/api")
+    app.include_router(make_parts_router(app.state.store), prefix="/api")
+    if questions is not None:
+        app.include_router(
+            make_question_router(app.state.store, questions), prefix="/api"
+        )
     return app

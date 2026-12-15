@@ -19,6 +19,8 @@ interface Props {
   revisionError: boolean;
   /** "Ask about this" on the selection card; the button is hidden when absent. */
   onAsk?: () => void;
+  /** Lock / Unlock on the selection card; the button is hidden when absent. */
+  onToggleLock?: (partId: string, locked: boolean) => void;
 }
 
 export function ViewportControls({ reducedMotion }: { reducedMotion: boolean }) {
@@ -30,7 +32,7 @@ function Ticker({ onTick }: { onTick: (deltaMs: number) => void }) {
   return null;
 }
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, onToggleLock }: Props) {
   const reducedMotion = useReducedMotion();
   const { to, from, progress, tick } = useRevisionTransition(parts, reducedMotion);
   const selected = to.find((p) => p.id === selectedId) ?? null;
@@ -73,7 +75,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
         </Canvas>
       </div>
       <div className="viewport__selection" aria-live="polite">
-        {selected && <SelectionCard part={selected} onClear={onClear} onAsk={onAsk} />}
+        {selected && <SelectionCard part={selected} onClear={onClear} onAsk={onAsk} onToggleLock={onToggleLock && ((locked) => onToggleLock(selected.id, locked))} />}
       </div>
       {to.length === 0 && <p className="viewport__empty">{t("viewport.empty")}</p>}
       {revisionError && (
