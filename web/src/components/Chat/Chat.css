@@ -226,12 +226,6 @@
   font-size: var(--text-dense);
 }
 
-.run__revision {
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-meta);
-  color: var(--ink-muted);
-}
-
 /* The agent's reply: its own chat bubble under the run container. */
 .run__answer {
   align-self: flex-start;

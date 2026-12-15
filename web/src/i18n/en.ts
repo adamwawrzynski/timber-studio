@@ -36,7 +36,6 @@ export const en: Record<string, string> = {
 
   "run.title": "Run #{n}",
   "run.working": "Working…",
-  "run.revision": "Rev.{n} saved",
   "run.duration": "{s} s",
 
   "verdict.PASS": "Pass",

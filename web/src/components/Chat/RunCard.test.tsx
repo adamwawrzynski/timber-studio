@@ -53,11 +53,9 @@ describe("run card", () => {
     expect(running.closest("[aria-live='polite']")).not.toBeNull();
   });
 
-  it("[WEB-FRONTEND-006.S3] a revision.created event appears as a saved line after its step", async () => {
+  it("[WEB-FRONTEND-006.S3] a revision.created event adds no line under its step", async () => {
     await card(fixtures.run.success.events);
-    const line = screen.getByText("Rev.03 saved");
-    const step = screen.getByRole("button", { name: /add_part/ });
-    expect(step.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/saved/)).toBeNull();
   });
 });
 
