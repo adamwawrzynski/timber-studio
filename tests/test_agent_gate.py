@@ -112,7 +112,7 @@ async def test_passing_design_completes_after_one_check_step() -> None:
     (check,) = _checks(emit)
     assert (check["name"], check["phase"], check["input"]) == (
         "verify_design",
-        None,
+        "verify",
         {},
     )
     finished = [p for t, p in emit.events if t == "step.finished"][-1]

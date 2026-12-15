@@ -1,20 +1,19 @@
 import { useCallback, useState } from "react";
-import type { Part } from "../api/types";
 
 const FADE_MS = 300;
 
-interface State {
-  to: Part[];
-  from: Part[] | null;
+interface State<T> {
+  to: T;
+  from: T | null;
   progress: number;
 }
 
 /**
- * Cross-fade state machine: when `parts` changes the previous parts stay in `from` (opacity 1 - progress)
+ * Cross-fade state machine: when the displayed revision (`parts`, any value; compared by identity) changes the previous parts stay in `from` (opacity 1 - progress)
  * while `to` fades in; `tick(deltaMs)` advances it (driven by useFrame). Reduced motion swaps at once.
  */
-export function useRevisionTransition(parts: Part[], reducedMotion: boolean) {
-  const [state, setState] = useState<State>({ to: parts, from: null, progress: 1 });
+export function useRevisionTransition<T>(parts: T, reducedMotion: boolean) {
+  const [state, setState] = useState<State<T>>({ to: parts, from: null, progress: 1 });
   if (parts !== state.to) {
     setState(reducedMotion ? { to: parts, from: null, progress: 1 } : { to: parts, from: state.to, progress: 0 });
   }

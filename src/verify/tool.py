@@ -32,4 +32,5 @@ def verify_design_tool(
         "Run the independent verification checks on the current design.",
         _NoInput,
         run,
+        phase="verify",
     )

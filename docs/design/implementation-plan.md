@@ -41,18 +41,18 @@ Everything later (Trace, Replay, diff, selection) depends on these two. Do them 
 
 ### 1.1 Event schema for the agent log and Trace
 Spec: `v2-ui-reference.md` "Implementation requirements"; `event-contract.md` (`step.started`, `revision.created`).
-- [ ] Add to `step.started`: `phase` (one of `understand|plan|design|verify|diagnose|redesign|verify_again`, nullable), `decision_id` (nullable); add `revision_id` to `step.finished` when a step created or checked a revision
-- [ ] Agent loop emits real phases (derive from the loop state: first turn = understand/plan, tool turns = design, gate = verify, repair round = diagnose → redesign → verify_again)
-- [ ] Record the agent's "why" for each tool call (model text before the tool call) as a `decision` object linked by `decision_id` (stored in the event, not re-generated)
-- [ ] Emit `kind` = `skill` / `code` / `plan` / `ask` where the loop can (at least `check` and `tool` today; keep the rest reserved but handled by the UI)
-- [ ] Update `event-contract.md`, backend-api and agent-loop OpenSpec specs, web fixtures
+- [x] Add to `step.started`: `phase` (one of `understand|plan|design|verify|diagnose|redesign|verify_again`, nullable), `decision_id` (nullable); add `revision_id` to `step.finished` when a step created or checked a revision
+- [x] Agent loop emits real phases (derive from the loop state: first turn = understand/plan, tool turns = design, gate = verify, repair round = diagnose → redesign → verify_again)
+- [x] Record the agent's "why" for each tool call (model text before the tool call) as a `decision` object linked by `decision_id` (stored in the event, not re-generated)
+- [x] Emit `kind` = `skill` / `code` / `plan` / `ask` where the loop can (at least `check` and `tool` today; keep the rest reserved but handled by the UI)
+- [x] Update `event-contract.md`, backend-api and agent-loop OpenSpec specs, web fixtures
 - **Acceptance:** replaying a stored run reproduces phase grouping and decision links with no agent call; old stored runs (without the new fields) still render.
 
 ### 1.2 GLB-driven viewport (proof of concept, risk from `final-plan.md` §28)
-- [ ] PoC: load `model.glb` for the current revision with drei `useGLTF`, map node name → `part_id`, selection by node (click, hover outline) — keep the boxes renderer as fallback when the endpoint returns 503
-- [ ] Selection, hover (`--hover`), selected (`--sel`) styling per MASTER §"3D viewport"
-- [ ] Revision cross-fade works with GLB (reuse `useRevisionTransition`)
-- [ ] Cache by `(project, revision number)`; GLB is immutable
+- [x] PoC: load `model.glb` for the current revision with drei `useGLTF`, map node name → `part_id`, selection by node (click, hover outline) — keep the boxes renderer as fallback when the endpoint returns 503
+- [x] Selection, hover (`--hover`), selected (`--sel`) styling per MASTER §"3D viewport"
+- [x] Revision cross-fade works with GLB (reuse `useRevisionTransition`)
+- [x] Cache by `(project, revision number)`; GLB is immutable
 - **Acceptance:** click on a part selects the same `P-xxx` as the parts JSON; no regression in `selection.test.tsx`; 503 falls back to boxes without an error callout.
 
 ---
@@ -62,27 +62,27 @@ Spec: `v2-ui-reference.md` "Implementation requirements"; `event-contract.md` (`
 Spec: `v2-ui-reference.md` "Main view layout (17)".
 
 ### 2.1 Viewport tools
-- [ ] Floating toolbar: Select / Orbit / Pan / Fit / Measure (Measure can show distance between two picked points, using mm from the model)
-- [ ] Right-hand controls: view cube, zoom in/out, parts-list toggle, appearance toggle
-- [ ] **Assembled ↔ Exploded slider** at the bottom (explosion along per-part vectors computed from the assembly centre; step instead of animate under reduced motion)
-- [ ] Selected-part card extended: name, ID, material, dimensions, "Ask about this", **Isolate**, **Lock**
-- [ ] Controls hint (drag = orbit, right-drag = pan, scroll = zoom, double-click = focus) and double-click focus
-- [ ] Keyboard equivalents for toolbar actions; shortcut set from `ux-spec.md` §10 (`V` `F` `I` `H` `L` `1–6` `Esc` `?`) with a help overlay that can be disabled
+- [x] Floating toolbar: Select / Orbit / Pan / Fit / Measure (Measure can show distance between two picked points, using mm from the model)
+- [x] Right-hand controls: view cube, zoom in/out, parts-list toggle, appearance toggle *(view cube = six-face button group, not a rotating 3D gizmo; parts-list toggle renders once Phase 5.1 passes a handler; appearance = shaded/wireframe)*
+- [x] **Assembled ↔ Exploded slider** at the bottom (explosion along per-part vectors computed from the assembly centre; step instead of animate under reduced motion)
+- [x] Selected-part card extended: name, ID, material, dimensions, "Ask about this", **Isolate**, **Lock** *(Lock is a slot: the button appears when Phase 5.1 supplies `onToggleLock` / `lockedIds`)*
+- [x] Controls hint (drag = orbit, right-drag = pan, scroll = zoom, double-click = focus) and double-click focus
+- [x] Keyboard equivalents for toolbar actions; shortcut set from `ux-spec.md` §10 (`V` `F` `I` `H` `L` `1–6` `Esc` `?`) with a help overlay that can be disabled
 - **Acceptance:** every pointer action has a keyboard path; exploded slider at 0 equals the assembled view exactly.
 
 ### 2.2 Chat header and run controls
-- [ ] Chat header with autonomy mode label (Agentic); the control is read-only until Phase 8 adds Settings
-- [ ] "Related" strip (shared project memory): shows requirement/reference counts and opens the panels from Phase 5 (hidden until those exist)
-- [ ] Stop button while a run is active (calls `POST /runs/{id}/cancel`) with `aria-live` status; verify it exists as a visible control, add if not
-- [ ] Run card: icon legend and "View trace" link in the footer; completed phases collapse to one line (status, icons of used line types, one-sentence summary); failures and the current phase stay expanded
-- [ ] Line-type icons for skill / tool / code / check / plan / ask
-- [ ] After a run, show the agent's short summary; "Verified" appears only if the gate said so; explicit line when strength analysis was not run
+- [x] Chat header with autonomy mode label (Agentic); the control is read-only until Phase 8 adds Settings
+- [x] "Related" strip (shared project memory): shows requirement/reference counts and opens the panels from Phase 5 (hidden until those exist) *(`Chat` takes an optional `related` prop; the app passes none yet)*
+- [x] Stop button while a run is active (calls `POST /runs/{id}/cancel`) with `aria-live` status; verify it exists as a visible control, add if not
+- [x] Run card: icon legend and "View trace" link in the footer; completed phases collapse to one line (status, icons of used line types, one-sentence summary); failures and the current phase stay expanded
+- [x] Line-type icons for skill / tool / code / check / plan / ask
+- [x] After a run, show the agent's short summary; "Verified" appears only if the gate said so; explicit line when strength analysis was not run
 - **Acceptance:** `RunCard` tests cover collapse/expand rules and the "Verified" honesty rule.
 
 ### 2.3 Step drawer (screen 18)
-- [ ] "Why" section from the recorded decision (Phase 1.1)
-- [ ] Code / diff section (for `code` steps), raw section, skill excerpt (for `skill` steps)
-- [ ] Shortcuts: "Show in 3D" (selects `parts_changed` / referenced parts), "Open in Trace", "Run Inspector" (the last two enabled when Phase 4 lands)
+- [x] "Why" section from the recorded decision (Phase 1.1)
+- [x] Code / diff section (for `code` steps), raw section, skill excerpt (for `skill` steps)
+- [x] Shortcuts: "Show in 3D" (selects the first of `parts_changed` / referenced parts that exists), "Open in Trace", "Run Inspector" (the last two render once Phase 4 passes handlers; "View trace" in the run-card footer likewise)
 - **Acceptance:** drawer for a run without decisions degrades gracefully (section hidden, not empty).
 
 ---

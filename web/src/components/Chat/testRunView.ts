@@ -11,6 +11,7 @@ export function viewFromEvents(runId: string, events: AgentEvent[]): RunView {
     messages: {},
     messageOrder: [],
     revisions: [],
+    decisions: {},
     usage: null,
     lastSeq: 0,
     startedAt: null,
@@ -26,16 +27,18 @@ export function viewFromEvents(runId: string, events: AgentEvent[]): RunView {
       run.model = e.payload.model;
       run.startedAt = e.ts;
     } else if (e.type === "step.started") {
-      run.steps.push({ id: e.payload.step_id, kind: e.payload.kind, name: e.payload.name, phase: e.payload.phase, input: e.payload.input, output: null, error: null, status: "running", durationMs: null });
+      run.steps.push({ id: e.payload.step_id, kind: e.payload.kind, name: e.payload.name, phase: e.payload.phase, decisionId: e.payload.decision_id ?? null, revisionId: null, input: e.payload.input, output: null, error: null, status: "running", durationMs: null });
     } else if (e.type === "step.finished") {
       const step = run.steps.find((s) => s.id === e.payload.step_id);
-      if (step) Object.assign(step, { status: e.payload.status, output: e.payload.output, error: e.payload.error, durationMs: e.payload.duration_ms });
+      if (step) Object.assign(step, { status: e.payload.status, output: e.payload.output, error: e.payload.error, durationMs: e.payload.duration_ms, revisionId: e.payload.revision_id ?? null });
     } else if (e.type === "assistant.delta" || e.type === "assistant.message") {
       const id = e.payload.message_id;
       if (!(id in run.messages)) run.messageOrder.push(id);
       const prev = run.messages[id]?.text ?? "";
       run.messages[id] =
         e.type === "assistant.delta" ? { text: prev + e.payload.text, final: false } : { text: e.payload.text, final: true };
+    } else if (e.type === "decision.recorded") {
+      run.decisions[e.payload.decision_id] = { id: e.payload.decision_id, text: e.payload.text };
     } else if (e.type === "revision.created") {
       run.revisions.push({ id: e.payload.revision_id, number: e.payload.number, summary: e.payload.summary, stepId: e.payload.step_id, partsChanged: e.payload.parts_changed });
     } else if (e.type === "run.finished") {

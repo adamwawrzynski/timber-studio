@@ -9,6 +9,7 @@ export const initialRunState = (runId: string): RunView => ({
   messages: {},
   messageOrder: [],
   revisions: [],
+  decisions: {},
   usage: null,
   lastSeq: 0,
   startedAt: null,
@@ -32,6 +33,8 @@ function apply(state: RunView, event: AgentEvent): RunView {
         kind: p.kind,
         name: p.name,
         phase: p.phase,
+        decisionId: p.decision_id ?? null,
+        revisionId: null,
         input: p.input,
         output: null,
         error: null,
@@ -49,6 +52,7 @@ function apply(state: RunView, event: AgentEvent): RunView {
           output: p.output,
           error: p.error,
           durationMs: p.duration_ms,
+          revisionId: p.revision_id ?? null,
         }),
       };
     }
@@ -69,6 +73,8 @@ function apply(state: RunView, event: AgentEvent): RunView {
         messageOrder: state.messages[id] ? state.messageOrder : [...state.messageOrder, id],
       };
     }
+    case "decision.recorded":
+      return { ...state, decisions: { ...state.decisions, [event.payload.decision_id]: { id: event.payload.decision_id, text: event.payload.text } } };
     case "revision.created": {
       const p = event.payload;
       const revision = { id: p.revision_id, number: p.number, summary: p.summary, stepId: p.step_id, partsChanged: p.parts_changed };

@@ -14,6 +14,8 @@ export function Composer({ onSend, onStop, sending, running, alert, chip, draft,
   useEffect(() => {
     if (draft) input.current?.focus();
   }, [draft]);
+  const [stopping, setStopping] = useState(false);
+  if (!running && stopping) setStopping(false); // the run ended: forget the request
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false); // guards a second submit before React re-renders
   const busy = pending || sending;
@@ -65,9 +67,19 @@ export function Composer({ onSend, onStop, sending, running, alert, chip, draft,
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
       />
+      <p role="status" className="composer__status">
+        {stopping && running ? t("composer.stopping") : ""}
+      </p>
       <div className="composer__actions">
         {running && (
-          <button type="button" className="composer__stop" onClick={onStop}>
+          <button
+            type="button"
+            className="composer__stop"
+            onClick={() => {
+              setStopping(true);
+              onStop();
+            }}
+          >
             <Square size={16} aria-hidden={true} />
             {t("composer.stop")}
           </button>

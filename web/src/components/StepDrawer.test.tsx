@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fixtures, verificationReport, verifyStep } from "../api/fixtures";
-import type { CheckView } from "../api/types";
+import type { ComponentProps } from "react";
+import type { CheckView, StepView } from "../api/types";
 import { StepDrawer } from "./StepDrawer";
 import { fakeApi, memoryStorage } from "./Chat/testApi";
 import { createFakeFeed, expandRuns, Harness } from "./Chat/testHarness";
@@ -76,5 +77,63 @@ describe("step drawer", () => {
     expect(within(dialog).queryByText("Pass")).toBeNull();
     expect(within(dialog).getByText(/"Shelf"/)).toBeInTheDocument();
     expect(within(dialog).getByText(/"part_id": "P-003"/)).toBeInTheDocument();
+  });
+
+  const tool = (over: Partial<StepView> = {}) => verifyStep({ kind: "tool", name: "add_part", phase: "design", input: {}, output: { part_id: "P-003" }, ...over });
+  const mount = (step: StepView, extra: Partial<ComponentProps<typeof StepDrawer>> = {}) =>
+    render(<StepDrawer step={step} events={[]} trigger={null} onClose={() => {}} {...extra} />);
+
+  it("[WEB-FRONTEND-140.S1] Why shows the recorded decision text", () => {
+    mount(tool({ decisionId: "dec-1" }), { decisions: { "dec-1": { id: "dec-1", text: "Legs first so the shelf can rest on them" } } });
+    expect(screen.getByRole("heading", { name: "Why" })).toBeInTheDocument();
+    expect(screen.getByText("Legs first so the shelf can rest on them")).toBeInTheDocument();
+  });
+
+  it("[WEB-FRONTEND-140.S2] a step without a decision has no Why section", () => {
+    mount(tool(), { decisions: {} });
+    expect(screen.queryByRole("heading", { name: "Why" })).toBeNull();
+    mount(tool({ decisionId: "dec-9" }), { decisions: {} }); // unknown decision
+    expect(screen.queryByRole("heading", { name: "Why" })).toBeNull();
+    expect(screen.getAllByRole("heading", { name: "Input" }).length).toBe(2);
+  });
+
+  it("[WEB-FRONTEND-141.S1] code, diff and skill excerpt appear by step kind", () => {
+    const { unmount } = mount(tool({ kind: "code", input: { code: "box(1,2,3)" }, output: { diff: "+ box" } }));
+    expect(screen.getByRole("heading", { name: "Code" })).toBeInTheDocument();
+    expect(screen.getByText("box(1,2,3)")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByText("+ box")).toBeInTheDocument();
+    unmount();
+    const skill = mount(tool({ kind: "skill", name: "joinery", output: { excerpt: "Use a dowel." } }));
+    expect(screen.getByRole("heading", { name: "Skill excerpt" })).toBeInTheDocument();
+    expect(screen.getByText("Use a dowel.")).toBeInTheDocument();
+    skill.unmount();
+    mount(tool());
+    expect(screen.queryByRole("heading", { name: /^(Code|Diff|Skill excerpt)$/ })).toBeNull();
+  });
+
+  it("[WEB-FRONTEND-142.S1] Show in 3D selects the first related part that exists", async () => {
+    const onShowIn3D = vi.fn();
+    const revisions = [{ id: "rev-3", number: 3, summary: "s", stepId: "s-verify", partsChanged: ["P-099", "P-003"] }];
+    const { unmount } = mount(tool(), { revisions, partIds: ["P-001", "P-003"], onShowIn3D });
+    await userEvent.click(screen.getByRole("button", { name: "Show in 3D" }));
+    expect(onShowIn3D).toHaveBeenCalledWith("P-003");
+    unmount();
+    mount(tool({ output: {} }), { revisions: [], partIds: ["P-001"], onShowIn3D });
+    expect(screen.queryByRole("button", { name: "Show in 3D" })).toBeNull();
+  });
+
+  it("[WEB-FRONTEND-143.S1] Open in Trace and Run Inspector appear only with handlers", async () => {
+    const { unmount } = mount(tool(), { runId: "run-1" });
+    expect(screen.queryByRole("button", { name: "Open in Trace" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run Inspector" })).toBeNull();
+    unmount();
+    const onOpenTrace = vi.fn();
+    const onOpenInspector = vi.fn();
+    mount(tool(), { runId: "run-1", onOpenTrace, onOpenInspector });
+    await userEvent.click(screen.getByRole("button", { name: "Open in Trace" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run Inspector" }));
+    expect(onOpenTrace).toHaveBeenCalledWith("run-1", "s-verify");
+    expect(onOpenInspector).toHaveBeenCalledWith("run-1", "s-verify");
   });
 });
