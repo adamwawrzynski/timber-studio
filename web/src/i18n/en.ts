@@ -80,6 +80,8 @@ export const en: Record<string, string> = {
   "state.stayOffline": "Stay offline",
   "state.budget": "Budget reached.",
   "state.stopHere": "Stop here",
+  "state.continue": "Continue with more budget",
+  "state.continuePrompt": "Continue the task you stopped on because the budget ran out. Call get_project_summary first and do not repeat finished work. The original request was: {request}",
   "state.noKeyHint": "Set ANTHROPIC_API_KEY or OPENAI_API_KEY on the server and restart it, or use the scripted demo provider.",
   "state.reconnectingBody": "Your project is saved.",
   "state.lostBody": "Nothing was lost; the run resumes from its last saved event.",

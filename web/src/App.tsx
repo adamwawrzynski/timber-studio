@@ -58,6 +58,11 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
   const selected = pruneSelection(parts, selectedId); // a part missing from the new revision is deselected
   const selectedPart = parts.find((x) => x.id === selected);
 
+  const dismissBudget = (runId: string) => setDismissedBudget((s) => new Set(s).add(runId));
+  // each run starts without chat history, so a continuation must restate what the user asked for
+  const originalRequest = (runId: string) =>
+    p.transcript.flatMap((i) => (i.kind === "user" && i.message.run_id === runId ? [i.message.text] : []))[0] ?? "";
+
   const renderRunStatus = (feed: RunFeed) => (
     <>
       <ReconnectingBanner streamStatus={feed.streamStatus} />
@@ -66,7 +71,12 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         <BudgetCallout
           iterations={feed.run.usage?.iterations ?? 0}
           revisionNumber={feed.run.revisions.at(-1)?.number ?? null}
-          onStopHere={() => setDismissedBudget((s) => new Set(s).add(feed.run.runId))}
+          onStopHere={() => dismissBudget(feed.run.runId)}
+          onContinue={() => {
+            const request = originalRequest(feed.run.runId);
+            dismissBudget(feed.run.runId);
+            void p.send(t("state.continuePrompt", { request }), selected ?? undefined);
+          }}
         />
       )}
     </>
