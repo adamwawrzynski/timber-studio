@@ -89,7 +89,7 @@ make_runner(provider_factory, tools, budget) -> AgentRunner      # AgentRunner =
 - The loop owns ids: `step-<n>` for steps, `msg-<n>` for assistant messages, deterministic per run. The `ProjectState` port
   allocates part ids and revision numbers.
 - One `assistant.message` per model turn with non-empty text; the backend stores one assistant `Message` per `assistant.message`.
-- Budget: `max_iterations` (default 8), `max_tool_calls` (default 20); exceeding ends the run with `budget_exceeded`. Tool errors
+- Budget: `max_iterations` (default 8), `max_tool_calls` (default 40); exceeding ends the run with `budget_exceeded`. Tool errors
   become `step.finished(status="error")` and are fed back to the model; unknown tool name and invalid input are tool errors, not crashes.
 - Tool call: `step.started` → execute → `step.finished`; a successful mutation additionally emits `revision.created`.
 - Cancellation is checked between iterations and before each tool call.
@@ -176,7 +176,7 @@ No event type and no event schema change. New HTTP endpoints (prefix `/api`):
 
 Domain additions (`Part`): `locked: bool = false` (user-set; the harness raises `PartLocked` for any agent mutation, which reaches the model as a tool error and creates no revision),
 `kind: "box"|"cylinder"|"tapered_leg"` (cylinder: axis y, `size_mm = [d, h, d]`; tapered leg narrows towards the floor), `taper_ratio: 0.1..1 = 1` (tapered_leg only), `joints: [Joint]`.
-`Joint { id: "J-001", kind: "tenon"|"dowel"|"screw", role: "tenon"|"mortise"|"hole", with_part, position_mm, axis: "x"|"y"|"z", width_mm, thickness_mm|null, length_mm }` is stored on **both** joined parts (same id).
+`Joint { id: "J-001", kind: "tenon"|"dovetail"|"dowel"|"screw", role: "tenon"|"mortise"|"hole", with_part, position_mm, axis: "x"|"y"|"z", width_mm, thickness_mm|null, length_mm, glue: bool = false }` is stored on **both** joined parts (same id).
 Older stored revisions without these fields read back with the defaults.
 
 Agent tools added: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part`, `add_joint`, `ask_user`. Each successful mutating call creates exactly one revision.
@@ -185,5 +185,5 @@ Agent tools added: `move_part`, `resize_part`, `rename_part`, `set_material`, `d
 Readiness gate (`add-readiness-gate`, READINESS-001 to 005): `assess_readiness { furniture_type?, overall_size_mm?, missing[] }` returns `{ ready, missing[] }` (after a skip: `ready: true`, `assumed[]`); until the run is ready `set_plan` and the mutating tools fail with `readiness_required`.
 `ask_user` also takes `preview: [NewPart]` (max 20): it is part of the step `input`, the web draws it as ghost parts while the step is `running`, and nothing is created. The answer text `__skip__` (the "Propose it yourself" button) marks the run skipped: `ask_user` returns `{ answer: "skipped", instruction }` and the gate opens for that run. No new event or endpoint.
 
-Verification report: checks are now `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity` (required), `external_dimensions` (required only when `VerifyConfig.dimension_targets` is set,
+Verification report: checks are now `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity` (required), `fastening` (required: every touching pair needs a joint, and every joint is a `joint:<id>` node in the GLB), `external_dimensions` (required only when `VerifyConfig.dimension_targets` is set,
 otherwise `NOT_EVALUATED`), `stock_fit` (WARNING at most), `tool_access` (WARNING at most), `structural_analysis` (`NOT_EVALUATED`). `joint_fit` no longer exists.

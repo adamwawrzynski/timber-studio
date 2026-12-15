@@ -71,8 +71,34 @@ _ACROSS = {
 }  # (width axis, thickness axis)
 
 
-def _joint_tool(cq: Any, joint: Joint) -> Any:
+def _dovetail(cq: Any, joint: Joint, sign: int) -> Any:
+    """A frustum widening along the axis: width_mm at the socket end, 70 % of it at the tail's root.
+
+    shortcut: the flare is a fixed 70 %, upgrade to a slope (1:6 softwood, 1:8 hardwood) when it matters.
+    """
+    axis = cq.Vector(*_AXES[joint.axis])
+    wide = cq.Vector(*_AXES[_ACROSS[joint.axis][0]])
+    deep = cq.Vector(*_AXES[_ACROSS[joint.axis][1]])
+    half_t = (joint.thickness_mm or joint.width_mm) / 2
+
+    def ring(at: float, half_w: float) -> Any:
+        centre = cq.Vector(*joint.position_mm) + axis * (sign * at)
+        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        return cq.Wire.makePolygon(
+            [centre + wide * (a * half_w) + deep * (b * half_t) for a, b in corners],
+            close=True,
+        )
+
+    half_l = joint.length_mm / 2
+    return cq.Solid.makeLoft(
+        [ring(-half_l, joint.width_mm * 0.35), ring(half_l, joint.width_mm / 2)], True
+    )
+
+
+def _joint_tool(cq: Any, joint: Joint, sign: int) -> Any:
     """The solid a joint adds or removes: centred at the joint position, `length_mm` long along its axis."""
+    if joint.kind == "dovetail":
+        return _dovetail(cq, joint, sign)
     axis = _AXES[joint.axis]
     start = cq.Vector(*joint.position_mm) - cq.Vector(*axis) * (joint.length_mm / 2)
     if joint.role == "hole":
@@ -88,19 +114,56 @@ def _joint_tool(cq: Any, joint: Joint) -> Any:
     return box.translate(cq.Vector(*joint.position_mm) - centre)
 
 
-def _apply_joints(cq: Any, solid: Any, part: Part, present: set[str]) -> Any:
+def _toward_socket(part: Part, partner: Part, joint: Joint) -> int:
+    """+1 when the joint's socket lies on the positive side of its axis (the way a dovetail widens)."""
+    i = "xyz".index(joint.axis)
+    tail, socket = (part, partner) if joint.role != "mortise" else (partner, part)
+    return 1 if socket.position_mm[i] >= tail.position_mm[i] else -1
+
+
+def _joint_tools(cq: Any, parts: list[Part]) -> dict[str, Any]:
+    """One solid per joint id, shared by both joined parts and kept in the model as the visible fastener."""
+    by_id = {p.id: p for p in parts}
+    tools: dict[str, Any] = {}
+    for part in parts:
+        for joint in part.joints:
+            partner = by_id.get(joint.with_part)
+            if partner is None or joint.id in tools:
+                continue  # joint_validity reports a missing partner; the build fails only for real faults
+            try:
+                tools[joint.id] = _joint_tool(
+                    cq, joint, _toward_socket(part, partner, joint)
+                )
+            except Exception as exc:
+                raise GeometryError(
+                    part.id, f"joint failed: {type(exc).__name__}"
+                ) from exc
+    return tools
+
+
+def _apply_joints(solid: Any, part: Part, tools: dict[str, Any]) -> Any:
     for joint in part.joints:
-        if joint.with_part not in present:
-            continue  # joint_validity reports it; the build stays all-or-nothing for real faults only
-        tool = _joint_tool(cq, joint)
+        if joint.id not in tools:
+            continue
+        tool = tools[joint.id]
         solid = solid.fuse(tool).clean() if joint.role == "tenon" else solid.cut(tool)
     return solid
 
 
+def _mesh(solid: Any, tolerance_mm: float) -> Mesh:
+    vertices, triangles = solid.tessellate(tolerance_mm, 0.2)
+    return Mesh(
+        vertices_mm=tuple((v.x, v.y, v.z) for v in vertices),
+        triangles=tuple((i, j, k) for i, j, k in triangles),
+    )
+
+
 class _BuiltModel:
-    def __init__(self, solids: dict[str, Any]) -> None:
+    def __init__(self, solids: dict[str, Any], joints: dict[str, Any]) -> None:
         self._solids = solids
+        self._joints = joints
         self.part_ids = list(solids)
+        self.joint_ids = list(joints)
 
     def _get(self, part_id: str) -> Any:
         try:
@@ -152,11 +215,13 @@ class _BuiltModel:
 
     @_locked
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh:
-        vertices, triangles = self._get(part_id).tessellate(tolerance_mm, 0.2)
-        return Mesh(
-            vertices_mm=tuple((v.x, v.y, v.z) for v in vertices),
-            triangles=tuple((i, j, k) for i, j, k in triangles),
-        )
+        return _mesh(self._get(part_id), tolerance_mm)
+
+    @_locked
+    def joint_mesh(self, joint_id: str, tolerance_mm: float = 0.1) -> Mesh:
+        if joint_id not in self._joints:
+            raise GeometryError(joint_id, "unknown joint id")
+        return _mesh(self._joints[joint_id], tolerance_mm)
 
 
 class CadQueryKernel:
@@ -180,13 +245,13 @@ class CadQueryKernel:
                 raise GeometryError(
                     part.id, f"kernel failed: {type(exc).__name__}"
                 ) from exc
-        present = {p.id for p in parts}
+        tools = _joint_tools(cq, parts)
         for part in parts:
             if part.joints:
                 try:
-                    solids[part.id] = _apply_joints(cq, solids[part.id], part, present)
+                    solids[part.id] = _apply_joints(solids[part.id], part, tools)
                 except Exception as exc:
                     raise GeometryError(
                         part.id, f"joint failed: {type(exc).__name__}"
                     ) from exc
-        return _BuiltModel(solids)
+        return _BuiltModel(solids, tools)

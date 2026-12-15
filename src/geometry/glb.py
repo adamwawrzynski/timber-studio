@@ -8,6 +8,12 @@ from src.domain.models import Part
 from src.geometry.kernel import BuiltModel
 
 _FLOAT, _ARRAY_BUFFER = 5126, 34962
+_FASTENER = {
+    "dowel": "#d9c29a",
+    "screw": "#8a8d91",
+    "tenon": "#b5824f",
+    "dovetail": "#a06a3a",
+}
 
 
 def _linear(channel: int) -> float:
@@ -34,8 +40,21 @@ def _chunk(kind: bytes, payload: bytes, pad: bytes) -> bytes:
 def export_glb(parts: list[Part], model: BuiltModel) -> bytes:
     nodes, meshes, materials, views, accessors = [], [], [], [], []
     binary = bytearray()
-    for i, part in enumerate(parts):
-        mesh = model.mesh(part.id)
+    # fasteners ride along as their own nodes ("joint:<id>") so dowels, screws and tenons show in the model
+    items = [(p.id, model.mesh(p.id), p.color) for p in parts]
+    seen: set[str] = set()
+    for part in parts:
+        for joint in part.joints:
+            if joint.id in model.joint_ids and joint.id not in seen:
+                seen.add(joint.id)
+                items.append(
+                    (
+                        f"joint:{joint.id}",
+                        model.joint_mesh(joint.id),
+                        _FASTENER[joint.kind],
+                    )
+                )
+    for i, (node_name, mesh, color) in enumerate(items):
         positions, normals = [], []
         for tri in mesh.triangles:
             corners = [mesh.vertices_mm[k] for k in tri]
@@ -67,7 +86,7 @@ def export_glb(parts: list[Part], model: BuiltModel) -> bytes:
             attributes[name] = len(accessors)
             accessors.append(accessor)
         meshes.append({"primitives": [{"attributes": attributes, "material": i}]})
-        rgb = [_linear(int(part.color[k : k + 2], 16)) for k in (1, 3, 5)]
+        rgb = [_linear(int(color[k : k + 2], 16)) for k in (1, 3, 5)]
         materials.append(
             {
                 "pbrMetallicRoughness": {
@@ -77,7 +96,7 @@ def export_glb(parts: list[Part], model: BuiltModel) -> bytes:
                 }
             }
         )
-        nodes.append({"name": part.id, "mesh": i})
+        nodes.append({"name": node_name, "mesh": i})
     doc: dict = {
         "asset": {"version": "2.0"},
         "scene": 0,

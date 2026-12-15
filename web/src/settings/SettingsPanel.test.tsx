@@ -11,7 +11,7 @@ const settings: RuntimeSettings = {
   provider: "anthropic",
   model: "claude-sonnet-5-5",
   max_iterations: 8,
-  max_tool_calls: 20,
+  max_tool_calls: 40,
   autonomy: "agentic",
   detail_level: "basic",
   keys: { anthropic: "memory", openai: "none" },

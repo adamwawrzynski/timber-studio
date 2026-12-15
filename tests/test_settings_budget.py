@@ -34,7 +34,7 @@ async def test_raising_doubles_up_to_the_ceiling(tmp_path) -> None:
         for _ in range(6):
             last = (await c.post("/api/settings/budget/raise")).json()
         stored = (await c.get("/api/settings")).json()
-    assert first == {"max_iterations": 16, "max_tool_calls": 40, "raised": True}
+    assert first == {"max_iterations": 16, "max_tool_calls": 80, "raised": True}
     assert last == {"max_iterations": 64, "max_tool_calls": 200, "raised": False}
     assert (stored["max_iterations"], stored["max_tool_calls"]) == (64, 200)
 

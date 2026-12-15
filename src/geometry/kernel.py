@@ -37,6 +37,9 @@ class Mesh:
 
 class BuiltModel(Protocol):
     part_ids: list[str]
+    joint_ids: list[
+        str
+    ]  # every joint whose partner is built: its solid is part of the model
 
     def measure(self, part_id: str) -> PartMeasurement: ...
 
@@ -49,6 +52,10 @@ class BuiltModel(Protocol):
         ...
 
     def mesh(self, part_id: str, tolerance_mm: float = 0.1) -> Mesh: ...
+
+    def joint_mesh(self, joint_id: str, tolerance_mm: float = 0.1) -> Mesh:
+        """The joint's own solid (dowel, screw, tenon, dovetail), so a fastener is visible in the model."""
+        ...
 
 
 class GeometryKernel(Protocol):

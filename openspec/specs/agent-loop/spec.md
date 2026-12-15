@@ -79,7 +79,7 @@ of the deltas. Turns with empty text SHALL emit no assistant events.
 - **THEN** the `assistant.delta` texts joined in order equal `assistant.message.text` and all share one `message_id`
 
 ### Requirement: AGENT-LOOP-006 — Budgets
-The loop SHALL enforce `max_iterations` (default 8) and `max_tool_calls` (default 20). It SHALL NOT call the provider more than
+The loop SHALL enforce `max_iterations` (default 8) and `max_tool_calls` (default 40). It SHALL NOT call the provider more than
 `max_iterations` times and SHALL NOT start more than `max_tool_calls` tool steps. When either limit would be exceeded the run
 SHALL end with `run.finished.status = "budget_exceeded"` and no further provider or tool calls.
 

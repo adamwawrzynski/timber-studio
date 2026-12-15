@@ -16,6 +16,10 @@ _JOINT_MENU = (
     "depth, half in each part). Use two or more dowels (separate add_joint calls, spaced apart) so the parts "
     "cannot twist.\n"
     "  - screws: add_joint kind=screw - a pilot hole through both parts; for hidden or quick connections.\n"
+    "  - dovetail: add_joint kind=dovetail - like a tenon but it widens, so the joint cannot be pulled apart; "
+    "for drawers, carcass corners and anywhere that is pulled.\n"
+    "  - glue=true on a dowel, tenon or dovetail adds glue (dowel + glue is the strong, standard choice). The "
+    "dowel, screw or tenon itself is added to the 3D model automatically.\n"
     "In all cases the parts first have to touch face to face (no overlap, gap <= 0.5 mm); the joint goes on "
     "that contact plane."
 )
@@ -71,6 +75,11 @@ _JOINT_RULES = {
 }
 
 _OTHER = {
+    "fastening": (
+        "parts that touch must be fastened to each other, and every joint must exist in the 3D model. Call "
+        "add_joint for each pair named in details.unfastened: screws or two or more dowels (glue=true for "
+        "strength), a tenon, or a dovetail. Use more than one dowel or screw per pair so the parts cannot twist."
+    ),
     "schema_validity": (
         "a part is malformed or ids are duplicated. Every part needs a unique id, positive sizes, a #rrggbb "
         "colour and a valid kind. Fix the named parts with the edit tools; an empty design needs add_part first."
@@ -123,6 +132,9 @@ def guidance_for(checks: Iterable[CheckResult]) -> str:
             menu = True
         elif c.check_id == "joint_validity":
             out.append(_joint_text(c))
+            menu = True
+        elif c.check_id == "fastening":
+            out.append(f"fastening - {_OTHER['fastening']}")
             menu = True
         elif c.check_id in _OTHER:
             out.append(f"{c.check_id} - {_OTHER[c.check_id]}")

@@ -169,9 +169,20 @@ When a part is built, each of its `joints` SHALL be applied to its own solid: a 
 - **WHEN** a part holding a joint whose `with_part` is not in the list is built alone
 - **THEN** its volume equals the joint-free volume and no error is raised
 
+### Requirement: GEOMETRY-013 — Every joint is a solid of the model and a node of the GLB
+`build` SHALL keep, besides the part solids, one solid per joint id whose partner is built (the tool of GEOMETRY-011, shared by both parts) and list the ids in `BuiltModel.joint_ids`; `joint_mesh(id)` SHALL tessellate it. A `dovetail` joint (roles `tenon` / `mortise`) uses a tool that widens along `axis` towards the part holding the mortise, from `0.7 · width_mm` at the tail's root to `width_mm` at the far end. `export_glb` SHALL append one node `joint:<id>` per such joint after the part nodes (colour by kind: dowel, screw, tenon, dovetail), deterministically.
+
+#### Scenario: GEOMETRY-013.S1 — A dowel is a solid in the model and a GLB node
+- **WHEN** two parts are joined by a dowel of diameter `10` and length `30`
+- **THEN** `joint_ids` is `["J-001"]`, its mesh has the volume of that cylinder (within 1 %) and the GLB nodes are the two parts and `joint:J-001`; a joint to a missing part is not in `joint_ids`
+
+#### Scenario: GEOMETRY-013.S2 — A dovetail widens towards its socket
+- **WHEN** a post's dovetail (`width_mm 20`, `length_mm 40`) is joined into a rail
+- **THEN** the volume taken from the rail is that of the frustum part inside it (7 400 mm³) and the tool is `20 mm` wide at the far end inside the rail
+
 ### Requirement: GEOMETRY-012 — New kinds and joints export to GLB
-`export_glb` SHALL accept cylinders, tapered legs and parts with joints: one node per part named by `part_id`, deterministic bytes for the same input, as GEOMETRY-006 requires for boxes.
+`export_glb` SHALL accept cylinders, tapered legs and parts with joints: one node per part named by `part_id` (then one per joint, GEOMETRY-013), deterministic bytes for the same input, as GEOMETRY-006 requires for boxes.
 
 #### Scenario: GEOMETRY-012.S1 — A mixed model exports deterministically
 - **WHEN** a model of a box, a cylinder, a tapered leg and a jointed part is exported twice
-- **THEN** the bytes are identical and the GLB holds four nodes named by the part ids
+- **THEN** the bytes are identical and the GLB holds the four part nodes named by the part ids, then `joint:J-001`

@@ -26,7 +26,7 @@ async def test_defaults_and_shape(tmp_path) -> None:
         "provider": "anthropic",
         "model": "m",
         "max_iterations": 8,
-        "max_tool_calls": 20,
+        "max_tool_calls": 40,
         "autonomy": "agentic",
         "detail_level": "basic",
         "keys": {"anthropic": "none", "openai": "none"},
@@ -215,7 +215,7 @@ async def test_config_shape_and_key_storage(tmp_path) -> None:
     assert (after["model"], after["autonomy"], after["limits"]) == (
         "m",
         "agentic",
-        {"max_iterations": 8, "max_tool_calls": 20},
+        {"max_iterations": 8, "max_tool_calls": 40},
     )
     assert "sk-ant-ENV" not in str(before) and KEY not in str(after)
 

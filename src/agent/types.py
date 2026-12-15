@@ -49,7 +49,7 @@ class AssistantTurn:
 @dataclass(frozen=True)
 class Budget:
     max_iterations: int = 8
-    max_tool_calls: int = 20
+    max_tool_calls: int = 40
 
 
 @dataclass(frozen=True)

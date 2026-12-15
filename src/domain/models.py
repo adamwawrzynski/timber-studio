@@ -12,7 +12,7 @@ class Joint(BaseModel):
     """A semantic joint, stored on both joined parts with the same id (see add-furniture-tools design)."""
 
     id: str
-    kind: Literal["tenon", "dowel", "screw"]
+    kind: Literal["tenon", "dovetail", "dowel", "screw"]
     role: Literal["tenon", "mortise", "hole"]
     with_part: str
     position_mm: Vec3
@@ -22,6 +22,9 @@ class Joint(BaseModel):
         default=None, gt=0
     )  # tenon only; default = width
     length_mm: float = Field(gt=0)  # total, centred on position_mm
+    glue: bool = (
+        False  # the joint is also glued (dowel + glue, glued tenon or dovetail)
+    )
 
 
 class Part(BaseModel):

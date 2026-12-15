@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from src.domain.models import Part, Revision
+from src.domain.models import Joint, Part, Revision
 from src.geometry import GeometryError, KernelUnavailable, PartMeasurement
 from src.geometry.cadquery_kernel import CadQueryKernel
 from src.verify.engine import verify_revision
@@ -18,11 +18,30 @@ IDS = [
     "part_interference",
     "connectivity",
     "joint_validity",
+    "fastening",
     "external_dimensions",
     "stock_fit",
     "tool_access",
     "structural_analysis",
 ]
+
+
+def dowelled(a, b):
+    """The same dowel stored on both parts, on the contact plane between boxes 100 mm apart along x."""
+    side = {
+        "id": "J-001",
+        "kind": "dowel",
+        "role": "hole",
+        "position_mm": [50, 0, 0],
+        "axis": "x",
+        "width_mm": 10,
+        "length_mm": 20,
+    }
+    a.joints, b.joints = (
+        [Joint(with_part=b.id, **side)],
+        [Joint(with_part=a.id, **side)],
+    )
+    return [a, b]
 
 
 def box(pid, x=0.0, size=(100, 100, 100)):
@@ -64,6 +83,7 @@ class FakeModel:
 
     def __init__(self, parts, distance=0.0, common=0.0, distance_error=None):
         self.part_ids = [p.id for p in parts]
+        self.joint_ids = []
         self._distance = distance
         self._common = common
         self._distance_error = distance_error
@@ -245,7 +265,7 @@ def test_tiny_face_contact_is_not_a_joint(kernel):
 
 @pytest.mark.requirement("VERIFY-006.S1")
 def test_unevaluated_areas_are_visible(kernel):
-    parts = [box("P-001", 0), box("P-002", 100)]
+    parts = dowelled(box("P-001", 0), box("P-002", 100))
     report = verify_revision(revision(parts), kernel)
     assert [c.check_id for c in report.checks] == IDS
     checks = by_id(report)

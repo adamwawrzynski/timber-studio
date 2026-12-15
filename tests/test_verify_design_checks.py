@@ -195,3 +195,46 @@ def test_a_missed_target_demands_repair(kernel):
     assert check.status is CheckStatus.FAIL
     assert abs(check.details["misses"][0]["actual_mm"] - 720) < 0.01
     assert report.verdict is Verdict.REPAIR
+
+
+def dowelled_pair(glue=False, kind="dowel"):
+    """A post standing on a rail, fastened by a dowel (or screw) on the contact plane."""
+    side = {"kind": kind, "position_mm": [0, 20, 0], "width_mm": 10, "glue": glue}
+    post, rail = tenon_pair()
+    post.joints = [joint("hole", "P-002", **side)]
+    rail.joints = [joint("hole", "P-001", **side)]
+    return [post, rail]
+
+
+@pytest.mark.requirement("VERIFY-017.S1")
+def test_touching_parts_without_a_joint_fail_fastening(kernel):
+    parts = tenon_pair()
+    loose = [p.model_copy(update={"joints": []}) for p in parts]
+    found, report = checks(loose, kernel)
+    check = found["fastening"]
+    assert check.status is CheckStatus.FAIL and check.required is True
+    assert check.part_ids == ["P-001", "P-002"]
+    assert check.details["unfastened"] == [{"a": "P-001", "b": "P-002"}]
+    assert report.verdict is Verdict.REPAIR
+
+
+@pytest.mark.requirement("VERIFY-017.S2")
+def test_every_fastener_kind_satisfies_fastening(kernel):
+    for parts in (
+        tenon_pair(),
+        dowelled_pair(),
+        dowelled_pair(glue=True),
+        dowelled_pair(kind="screw"),
+        tenon_pair(kind="dovetail"),
+    ):
+        found, report = checks(parts, kernel)
+        assert found["fastening"].status is CheckStatus.PASS, parts[0].joints
+        assert report.verdict is Verdict.PASS
+
+
+@pytest.mark.requirement("VERIFY-017.S3")
+def test_a_joint_missing_from_the_model_fails_fastening(kernel):
+    lone = tenon_pair()[0].model_copy(update={"joints": [joint("tenon", "P-9")]})
+    found, _ = checks([lone, part("P-002", (300, 20, 300), (0, 10, 0))], kernel)
+    assert found["fastening"].status is CheckStatus.FAIL
+    assert found["fastening"].details["not_in_model"] == ["J-001"]

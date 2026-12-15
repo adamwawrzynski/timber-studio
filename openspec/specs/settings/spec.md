@@ -8,7 +8,7 @@ TBD - created by archiving change add-settings-byok. Update Purpose after archiv
 
 #### Scenario: SETTINGS-001.S1 — Defaults and shape
 - **WHEN** settings are read from a freshly built app
-- **THEN** the response holds the env-derived provider, model, limits 8 and 20, autonomy `agentic`, detail level `basic`, key states per provider and the ceilings 64 and 200
+- **THEN** the response holds the env-derived provider, model, limits 8 and 40, autonomy `agentic`, detail level `basic`, key states per provider and the ceilings 64 and 200
 
 #### Scenario: SETTINGS-001.S2 — Patch validates bounds
 - **WHEN** a patch sets `max_iterations` to 0, another sets `autonomy` to `yolo`, and a valid patch sets `max_iterations` to 12 and `autonomy` to `ask`
@@ -86,8 +86,8 @@ Each new run SHALL use `max_iterations` and `max_tool_calls` from the live setti
 - **THEN** the run ends with status `budget_exceeded` after one provider turn
 
 #### Scenario: SETTINGS-006.S2 — Raising doubles up to the ceiling
-- **WHEN** the limits are 8 and 20 and raise is called, then repeatedly until the ceiling
-- **THEN** the first response is 16 and 40 with `raised: true` and the last is 64 and 200 with `raised: false`
+- **WHEN** the limits are 8 and 40 and raise is called, then repeatedly until the ceiling
+- **THEN** the first response is 16 and 80 with `raised: true` and the last is 64 and 200 with `raised: false`
 
 #### Scenario: SETTINGS-006.S3 — The model catalog carries capability notes
 - **WHEN** the catalog is read

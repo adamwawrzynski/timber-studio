@@ -18,7 +18,9 @@ class Settings:
         default=None, repr=False
     )  # construction input: the environment key of `provider`
     max_iterations: int = 8
-    max_tool_calls: int = 20
+    max_tool_calls: int = (
+        40  # a fully fastened design needs about one add_joint call per touching pair
+    )
     autonomy: Literal["agentic", "ask"] = "agentic"
     detail_level: Literal["basic", "advanced", "developer"] = "basic"
     live_agent: bool = True

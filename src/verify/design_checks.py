@@ -1,8 +1,18 @@
-"""Checks added by add-furniture-tools: joints, stock sizes, hand-tool access, overall dimensions (VERIFY-013..016)."""
+"""Checks added by add-furniture-tools: joints, fastening, stock sizes, hand-tool access, overall dimensions (VERIFY-013..017)."""
+
+from itertools import combinations
 
 from src.domain.models import Joint, Part
 from src.geometry.kernel import BuiltModel, GeometryKernel
-from src.verify.checks import DIMENSIONS, JOINTS, STOCK, TOOLS, result
+from src.verify.checks import (
+    DIMENSIONS,
+    FASTENING,
+    JOINTS,
+    STOCK,
+    TOOLS,
+    result,
+    supports,
+)
 from src.verify.models import CheckResult, CheckStatus, VerifyConfig
 
 _AXIS = {"x": 0, "y": 1, "z": 2}
@@ -83,6 +93,41 @@ def joint_validity(
         f"joint {first['joint_id']}: {first['rule']}",
         involved,
         {"joints": failures},
+    )
+
+
+def fastening(model: BuiltModel, parts: list[Part], cfg: VerifyConfig) -> CheckResult:
+    """Parts that touch must be joined (screw, dowel, glued dowel, tenon, dovetail), and every joint must be in the model."""
+    joined = {frozenset((p.id, j.with_part)) for p in parts for j in p.joints}
+    loose = [
+        {"a": a.id, "b": b.id}
+        for a, b in combinations(parts, 2)
+        if frozenset((a.id, b.id)) not in joined and supports(model, a, b, cfg)
+    ]
+    absent = sorted(
+        {j.id for p in parts for j in p.joints if j.id not in model.joint_ids}
+    )
+    if not loose and not absent:
+        return result(
+            FASTENING, CheckStatus.PASS, "every touching pair is fastened by a joint"
+        )
+    involved = list(
+        dict.fromkeys(
+            [i for pair in loose for i in pair.values()]
+            + [p.id for p in parts if any(j.id in absent for j in p.joints)]
+        )
+    )
+    message = (
+        f"{loose[0]['a']} and {loose[0]['b']} touch but are not fastened"
+        if loose
+        else f"joint {absent[0]} is missing from the 3D model"
+    )
+    return result(
+        FASTENING,
+        CheckStatus.FAIL,
+        message,
+        involved,
+        {"unfastened": loose, "not_in_model": absent},
     )
 
 

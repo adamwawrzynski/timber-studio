@@ -91,11 +91,11 @@ The required check `connectivity` SHALL build a graph over the parts with an edg
 - **THEN** `connectivity` is `FAIL` for the first and `PASS` for the second
 
 ### Requirement: VERIFY-006 — Checks that are not implemented yet are listed as NOT_EVALUATED
-Every report SHALL end with the non-required check `structural_analysis` with status `NOT_EVALUATED` and the message "no analysis exists yet", so that a `PASS` verdict never implies it was checked. `external_dimensions` SHALL be `NOT_EVALUATED` (non-required, message "no dimension requirements are recorded yet") whenever `VerifyConfig.dimension_targets` is empty (VERIFY-016). The order of all checks in a report SHALL be: `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity`, `external_dimensions`, `stock_fit`, `tool_access`, `structural_analysis`. When `schema_validity` fails, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity`, `external_dimensions`, `stock_fit` and `tool_access` SHALL all be `NOT_EVALUATED` with a message naming `schema_validity` (this extends the kernel-check blocking of VERIFY-003 to the checks added by VERIFY-013..016).
+Every report SHALL end with the non-required check `structural_analysis` with status `NOT_EVALUATED` and the message "no analysis exists yet", so that a `PASS` verdict never implies it was checked. `external_dimensions` SHALL be `NOT_EVALUATED` (non-required, message "no dimension requirements are recorded yet") whenever `VerifyConfig.dimension_targets` is empty (VERIFY-016). The order of all checks in a report SHALL be: `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity`, `fastening`, `external_dimensions`, `stock_fit`, `tool_access`, `structural_analysis`. When `schema_validity` fails, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity`, `fastening`, `external_dimensions`, `stock_fit` and `tool_access` SHALL all be `NOT_EVALUATED` with a message naming `schema_validity` (this extends the kernel-check blocking of VERIFY-003 to the checks added by VERIFY-013..016).
 
 #### Scenario: VERIFY-006.S1 — Unevaluated areas are visible
 - **WHEN** a valid design without joints and without dimension targets is verified
-- **THEN** the report holds the nine checks in the stated order, `external_dimensions` and `structural_analysis` are `NOT_EVALUATED` with `required` false, `joint_validity` is `PASS`, and the verdict is `PASS`
+- **THEN** the report holds the ten checks in the stated order, `external_dimensions` and `structural_analysis` are `NOT_EVALUATED` with `required` false, `joint_validity` and `fastening` are `PASS`, and the verdict is `PASS`
 
 ### Requirement: VERIFY-007 — The engine is deterministic, independent of the LLM and fails safe
 `verify_revision(revision, kernel, config=VerifyConfig()) -> VerificationReport` SHALL be synchronous and SHALL NOT import `src.agent`, any LLM provider or any network library, so no model output can influence it. The same revision SHALL always produce an equal report. When the kernel raises `KernelUnavailable`, the kernel-dependent checks SHALL be `INCONCLUSIVE` with the message `geometry kernel unavailable` while `schema_validity` is still evaluated. When a check raises any other exception, that check SHALL be `INCONCLUSIVE` with the exception **class name** as message (never its text) and the remaining checks SHALL still run.
@@ -237,6 +237,21 @@ Unless blocked by a failing `schema_validity` (VERIFY-006), the required check `
 #### Scenario: VERIFY-013.S2 — Broken joints fail with the rule that broke
 - **WHEN** joints are verified whose partner is missing, whose mirror is missing, whose parts are 50 mm apart, whose length is longer than twice the part extent, and whose width exceeds the part's cross-section
 - **THEN** each design gets `joint_validity` `FAIL` with the failing joint id in `details.joints` and a different `rule` (`partner_missing`, `mirror_missing`, `not_touching`, `too_long`, `too_wide`), and the verdict is `REPAIR`
+
+### Requirement: VERIFY-017 — fastening requires every touching pair to be joined, with the fastener in the 3D model
+Unless blocked by a failing `schema_validity` (VERIFY-006) or `geometry_validity`, the required check `fastening` SHALL be `FAIL` when two parts support each other (overlap, or face contact of at least `min_contact_area_mm2`, the same relation `connectivity` uses) and no joint names one as the other's `with_part`, or when a joint is not in the built model (`BuiltModel.joint_ids`; a joint whose partner is missing is not built). A joint of any kind fastens a pair: `screw`, `dowel` (with or without `glue`), `tenon`, `dovetail`. The `FAIL` SHALL list the offenders in `details.unfastened` (`{a, b}`) and `details.not_in_model` (joint ids), with `part_ids` of the parts involved; otherwise the check is `PASS`. Each joint SHALL be a solid in the built model and, in the GLB, a node named `joint:<id>` coloured by its kind (GEOMETRY-013).
+
+#### Scenario: VERIFY-017.S1 — Touching parts without a joint fail
+- **WHEN** a post stands on a rail with no joint between them
+- **THEN** `fastening` is `FAIL` and required, `details.unfastened` is `[{a: "P-001", b: "P-002"}]` and the verdict is `REPAIR`
+
+#### Scenario: VERIFY-017.S2 — Every fastener kind satisfies it
+- **WHEN** the same pair is joined by a tenon, a dowel, a glued dowel, a screw or a dovetail
+- **THEN** `fastening` is `PASS` and the verdict is `PASS` in each
+
+#### Scenario: VERIFY-017.S3 — A joint missing from the model fails
+- **WHEN** a part holds a joint whose partner part is absent
+- **THEN** `fastening` is `FAIL` with that joint id in `details.not_in_model`
 
 ### Requirement: VERIFY-014 — stock_fit warns about parts that do not fit standard stock
 The non-required check `stock_fit` SHALL compare the sorted `size_mm` of every part (largest to smallest) with `VerifyConfig.stock_max_length_mm` (2440), `stock_max_width_mm` (1220) and `stock_max_thickness_mm` (100) and be `PASS` when all fit. Otherwise it SHALL be `WARNING` (never `FAIL`: a glue-up or special order is a legitimate answer), with `part_ids` of the offenders and a message that names the first one and the limit it exceeds. It needs no kernel, but is `NOT_EVALUATED` when `schema_validity` fails (VERIFY-006).

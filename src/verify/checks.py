@@ -13,10 +13,11 @@ GEOMETRY = "geometry_validity"
 INTERFERENCE = "part_interference"
 CONNECTIVITY = "connectivity"
 JOINTS = "joint_validity"
+FASTENING = "fastening"
 DIMENSIONS = "external_dimensions"
 STOCK = "stock_fit"
 TOOLS = "tool_access"
-KERNEL_CHECKS = (GEOMETRY, INTERFERENCE, CONNECTIVITY, JOINTS, DIMENSIONS)
+KERNEL_CHECKS = (GEOMETRY, INTERFERENCE, CONNECTIVITY, JOINTS, FASTENING, DIMENSIONS)
 PURE_CHECKS = (STOCK, TOOLS)  # need no kernel, only the part data
 
 # Non-required areas with no data yet (VERIFY-006); the reason keeps a PASS from claiming more than was checked.
@@ -123,7 +124,7 @@ def part_interference(
     )
 
 
-def _supports(model: BuiltModel, pa: Part, pb: Part, cfg: VerifyConfig) -> bool:
+def supports(model: BuiltModel, pa: Part, pb: Part, cfg: VerifyConfig) -> bool:
     """Parts hold each other only through real overlap or a face contact of at least min_contact_area_mm2."""
     a, b = pa.id, pb.id
     # a cylinder (a dowel) rests on its whole end face, which may be smaller than the generic threshold
@@ -153,7 +154,7 @@ def connectivity(
         return x
 
     for a, b in combinations(parts, 2):
-        if _supports(model, a, b, cfg):
+        if supports(model, a, b, cfg):
             root[find(a.id)] = find(b.id)
     groups: dict[str, list[str]] = {}
     for p in parts:

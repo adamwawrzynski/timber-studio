@@ -69,17 +69,13 @@ class _Duplicate(_PartId):
 
 class _AddJoint(_PartId):
     with_part: str
-    kind: Literal["tenon", "dowel", "screw"]
+    kind: Literal["tenon", "dovetail", "dowel", "screw"]
     position_mm: Vec3
     axis: Literal["x", "y", "z"]
     width_mm: float = Field(gt=0)
     length_mm: float = Field(gt=0)
     thickness_mm: float | None = Field(default=None, gt=0)
-    with_dowel: bool = False  # dowel only: also add the physical dowel as a part
-
-
-# a cylinder stands along y; this rotates it to lie along the joint axis
-_LIE_ALONG = {"x": [0, 0, 90], "y": [0, 0, 0], "z": [90, 0, 0]}
+    glue: bool = False  # also glued: dowel + glue, glued tenon or dovetail
 
 
 def _done(
@@ -158,10 +154,10 @@ def _add_joint(args: _AddJoint, ctx: ToolContext) -> dict[str, Any]:
     a, b = find(parts, args.part_id), find(parts, args.with_part)
     taken = [int(j.id[2:]) for p in parts for j in p.joints if j.id[2:].isdigit()]
     joint_id = f"J-{max(taken, default=0) + 1:03d}"
-    roles = ("tenon", "mortise") if args.kind == "tenon" else ("hole", "hole")
-    if args.with_dowel and args.kind != "dowel":
-        raise ValueError("with_dowel only applies to kind dowel")
-    shared = args.model_dump(exclude={"part_id", "with_part", "with_dowel"})
+    roles = (
+        ("tenon", "mortise") if args.kind in ("tenon", "dovetail") else ("hole", "hole")
+    )
+    shared = args.model_dump(exclude={"part_id", "with_part"})
     side_a = Joint(id=joint_id, role=roles[0], with_part=b.id, **shared)
     side_b = Joint(id=joint_id, role=roles[1], with_part=a.id, **shared)
     _, revision = ctx.project.update_parts(
@@ -172,27 +168,7 @@ def _add_joint(args: _AddJoint, ctx: ToolContext) -> dict[str, Any]:
         run_id=ctx.run_id,
         summary=f"Join {a.id} and {b.id} ({args.kind})",
     )
-    if not args.with_dowel:
-        return _done(ctx, [a.id, b.id], revision, joint_id=joint_id)
-    # shortcut: two revisions (joint, then dowel part); the joint-only state is itself valid
-    (dowel,), revision = ctx.project.add_parts(
-        [
-            NewPart(
-                name=f"Dowel {joint_id}",
-                kind="cylinder",
-                size_mm=[args.width_mm, args.length_mm, args.width_mm],
-                position_mm=args.position_mm,
-                rotation_deg=_LIE_ALONG[args.axis],
-                material="beech",
-                color="#d9c29a",
-            )
-        ],
-        run_id=ctx.run_id,
-        summary=f"Dowel for {joint_id}",
-    )
-    return _done(
-        ctx, [a.id, b.id, dowel.id], revision, joint_id=joint_id, dowel_part_id=dowel.id
-    )
+    return _done(ctx, [a.id, b.id], revision, joint_id=joint_id)
 
 
 def furniture_tools() -> list[Tool]:
@@ -229,11 +205,12 @@ def furniture_tools() -> list[Tool]:
         ),
         Tool(
             "add_joint",
-            "Join two touching parts with a tenon (tenon on part_id, mortise in with_part), dowel or screw "
-            "(bored through both). position_mm is the joint centre on the contact plane, axis the "
-            "direction it runs, length_mm its total length (half in each part), width_mm the tenon "
-            "width or the dowel/screw diameter. with_dowel=true (dowel only) also adds the dowel itself as a "
-            "cylinder part filling the two holes.",
+            "Fasten two touching parts - every touching pair must be fastened. kind: tenon (tenon on part_id, mortise "
+            "in with_part), dovetail (a tenon that widens, so it cannot pull out; tail on part_id), dowel or screw "
+            "(bored through both, the dowel/screw itself is added to the model). glue=true also glues it "
+            "(dowel + glue). position_mm is the joint centre on the contact plane, axis the direction it runs, "
+            "length_mm its total length (half in each part), width_mm the tenon/dovetail width or the dowel/screw "
+            "diameter.",
             _AddJoint,
             _add_joint,
         ),

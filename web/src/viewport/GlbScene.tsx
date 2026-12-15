@@ -33,6 +33,9 @@ const materialsOf = (node: Object3D): Material[] => {
   return found;
 };
 
+/** Fasteners (dowels, screws, tenons) are nodes named `joint:<id>`: drawn, but never selected like a part. */
+const isFastener = (node: Object3D) => node.name.startsWith("joint:");
+
 /** The revision's GLB: one node per part (node name = part id), same selection and outline rules as the boxes. */
 export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, interactive = true, offsetsMm, hiddenIds, wireframe, onSurfacePoint, onFocusPart, lockedIds }: Props) {
   // Primitives re-parent their object, so the node list is captured once per cloned scene.
@@ -60,7 +63,7 @@ export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, in
 
   return (
     <group onPointerMissed={interactive ? onClear : undefined}>
-      {nodes.filter((node) => !hiddenIds?.has(node.name)).map((node) => (
+      {nodes.filter((node) => !isFastener(node) && !hiddenIds?.has(node.name)).map((node) => (
         <primitive
           key={node.uuid}
           object={node}
@@ -99,6 +102,9 @@ export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, in
             node.name === hoveredId && <Edges color={sceneTheme.hover} lineWidth={1} />
           )}
         </primitive>
+      ))}
+      {nodes.filter(isFastener).map((node) => (
+        <primitive key={node.uuid} object={node} />
       ))}
     </group>
   );

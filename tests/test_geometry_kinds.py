@@ -87,6 +87,10 @@ def test_contact_with_a_curved_part_uses_planar_faces_only(kernel):
     assert abs(area - math.pi * 400) / (math.pi * 400) < 0.01
 
 
+def _gltf(data: bytes) -> dict:
+    return json.loads(data[20 : 20 + struct.unpack_from("<I", data, 12)[0]])
+
+
 def pair(post_joint, rail_joint):
     rail = part("P-2", size=(300, 20, 300), pos=(0, 10, 0), joints=[rail_joint])
     post = part("P-1", size=(100, 100, 100), pos=(0, 70, 0), joints=[post_joint])
@@ -152,4 +156,51 @@ def test_mixed_model_exports_deterministically(kernel):
     assert first == export_glb(parts, kernel.build(parts))
     length = struct.unpack_from("<I", first, 12)[0]
     gltf = json.loads(first[20 : 20 + length])
-    assert [n["name"] for n in gltf["nodes"]] == ["P-1", "P-2", "P-3", "P-4"]
+    # the tenon is a fastener node of its own, after the parts
+    assert [n["name"] for n in gltf["nodes"]] == [
+        "P-1",
+        "P-2",
+        "P-3",
+        "P-4",
+        "joint:J-001",
+    ]
+
+
+@pytest.mark.requirement("GEOMETRY-013.S1")
+def test_every_joint_is_a_solid_in_the_model(kernel):
+    kw = {"kind": "dowel", "width_mm": 10, "length_mm": 30}
+    post, rail = pair(
+        joint("hole", with_part="P-2", **kw), joint("hole", with_part="P-1", **kw)
+    )
+    model = kernel.build([post, rail])
+    assert model.joint_ids == ["J-001"]
+    dowel = model.joint_mesh("J-001")
+    assert abs(abs(signed_volume(dowel)) - math.pi * 25 * 30) / (math.pi * 750) < 0.01
+    gltf = _gltf(export_glb([post, rail], model))
+    assert [n["name"] for n in gltf["nodes"]] == ["P-1", "P-2", "joint:J-001"]
+    lone = part("P-1", joints=[joint("tenon", with_part="P-9")])
+    assert (
+        kernel.build([lone]).joint_ids == []
+    )  # a joint without its partner is not in the model
+
+
+@pytest.mark.requirement("GEOMETRY-013.S2")
+def test_dovetail_widens_towards_its_socket(kernel):
+    plain = kernel.build(
+        [part("P-1", pos=(0, 70, 0)), part("P-2", size=(300, 20, 300), pos=(0, 10, 0))]
+    )
+    post, rail = pair(
+        joint("tenon", "dovetail", with_part="P-2"),
+        joint("mortise", "dovetail", with_part="P-1"),
+    )
+    model = kernel.build([post, rail])
+    socket = (
+        (20 + 17) / 2 * 20 * 20
+    )  # width 20 at y=0 falling to 14 at y=40, so 17 at the rail's top
+    assert (
+        abs(plain.measure("P-2").volume_mm3 - model.measure("P-2").volume_mm3 - socket)
+        < 1
+    )
+    wide = [v for v in model.joint_mesh("J-001").vertices_mm if v[1] < 20 - 1e-6]
+    assert max(abs(v[0]) for v in wide) == pytest.approx(10)  # wide end inside the rail
+    assert model.measure("P-1").is_valid and model.measure("P-2").is_valid

@@ -107,7 +107,7 @@ async def test_a_run_that_never_planned_is_not_nagged() -> None:
     assert result.status == "completed" and not _outputs(emit)
 
 
-async def test_with_dowel_adds_a_cylinder_filling_the_holes() -> None:
+async def test_add_joint_stores_both_sides_with_glue_and_adds_no_part() -> None:
     state = InMemoryProjectState()
     for name, y in (("Post", 70), ("Rail", 10)):
         spec = {
@@ -125,6 +125,7 @@ async def test_with_dowel_adds_a_cylinder_filling_the_holes() -> None:
         "axis": "x",
         "width_mm": 10,
         "length_mm": 40,
+        "glue": True,
     }
     flow_tools = [*default_tools(), *furniture_tools()]
     emit = EventRecorder()
@@ -134,15 +135,8 @@ async def test_with_dowel_adds_a_cylinder_filling_the_holes() -> None:
         user_message="go",
         provider=FakeProvider(
             [
-                turn("", _call("add_joint", **joint, with_dowel=True)),
-                turn(
-                    "",
-                    ToolCall(
-                        "c2",
-                        "add_joint",
-                        {**joint, "kind": "screw", "with_dowel": True},
-                    ),
-                ),
+                turn("", _call("add_joint", **joint)),
+                turn("", _call("add_joint", **{**joint, "kind": "dovetail"})),
                 turn("done"),
             ]
         ),
@@ -150,17 +144,18 @@ async def test_with_dowel_adds_a_cylinder_filling_the_holes() -> None:
         project=state,
         emit=emit,
     )
-    dowel = state.current_parts()[-1]
-    assert (dowel.kind, dowel.size_mm, dowel.rotation_deg) == (
-        "cylinder",
-        [10, 40, 10],
-        [0, 0, 90],
-    )
-    assert _outputs(emit)[0]["output"]["dowel_part_id"] == dowel.id
-    assert _outputs(emit)[1]["status"] == "error"  # with_dowel needs kind dowel
+    a, b = state.current_parts()
+    assert (
+        len(state.current_parts()) == 2
+    )  # the dowel is added to the model by the kernel, not as a part
+    assert [(j.kind, j.role, j.glue) for j in a.joints] == [
+        ("dowel", "hole", True),
+        ("dovetail", "tenon", True),
+    ]
+    assert [j.role for j in b.joints] == ["hole", "mortise"]
 
 
-async def test_a_dowel_part_passes_verification_with_the_real_kernel() -> None:
+async def test_a_dowel_joint_passes_verification_with_the_real_kernel() -> None:
     pytest.importorskip("cadquery")
     from src.agent.furniture_tools import _add_joint, _AddJoint
     from src.agent.tools import ToolContext
@@ -187,7 +182,7 @@ async def test_a_dowel_part_passes_verification_with_the_real_kernel() -> None:
             axis="y",
             width_mm=10,
             length_mm=40,
-            with_dowel=True,
+            glue=True,
         ),
         ctx,
     )
@@ -195,3 +190,5 @@ async def test_a_dowel_part_passes_verification_with_the_real_kernel() -> None:
     required = {c.check_id: c.status for c in report.checks if c.required}
     assert required["connectivity"] == CheckStatus.PASS
     assert required["part_interference"] == CheckStatus.PASS
+    assert required["fastening"] == CheckStatus.PASS
+    assert required["joint_validity"] == CheckStatus.PASS

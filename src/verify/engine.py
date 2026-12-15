@@ -45,6 +45,7 @@ def _kernel_checks(
         c.INTERFERENCE: lambda: c.part_interference(model, parts, cfg),
         c.CONNECTIVITY: lambda: c.connectivity(model, parts, cfg),
         c.JOINTS: lambda: dc.joint_validity(kernel, parts, cfg),
+        c.FASTENING: lambda: dc.fastening(model, parts, cfg),
         c.DIMENSIONS: lambda: dc.external_dimensions(model, parts, cfg),
     }
     out: list[CheckResult] = []
