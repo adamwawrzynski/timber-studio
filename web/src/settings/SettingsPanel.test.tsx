@@ -12,11 +12,13 @@ const settings: RuntimeSettings = {
   model: "claude-sonnet-5-5",
   max_iterations: 8,
   max_tool_calls: 40,
+  max_context_turns: 8,
+  max_context_tokens: 60000,
   autonomy: "agentic",
   detail_level: "basic",
   keys: { anthropic: "memory", openai: "none" },
   key_status: "unverified",
-  ceilings: { max_iterations: 64, max_tool_calls: 200 },
+  ceilings: { max_iterations: 64, max_tool_calls: 200, max_context_turns: 64, max_context_tokens: 1000000 },
 };
 const catalog: ModelCatalog = {
   defaults: { anthropic: "claude-sonnet-5-5", openai: "gpt-4.1-mini" },
@@ -84,6 +86,17 @@ describe("settings panel", () => {
     expect(api.putKey).toHaveBeenCalledWith("anthropic", "sk-ant-NEW-KEY");
     expect(screen.getByLabelText("API key")).toHaveValue("");
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("shows the context window limits and sends only the changed one", async () => {
+    const { api } = setup();
+    expect(screen.getByLabelText("Trim history after turns")).toHaveValue(8);
+    expect(screen.getByLabelText("Trim history after tokens")).toHaveValue(60000);
+    const tokens = screen.getByLabelText("Trim history after tokens");
+    await userEvent.clear(tokens);
+    await userEvent.type(tokens, "30000");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.patch).toHaveBeenCalledWith({ max_context_tokens: 30000 });
   });
 
   it("[SETTINGS-007.S3] a rejected key is an inline alert tied to the key field", async () => {

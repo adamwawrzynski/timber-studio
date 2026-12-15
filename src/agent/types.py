@@ -50,6 +50,8 @@ class AssistantTurn:
 class Budget:
     max_iterations: int = 8
     max_tool_calls: int = 40
+    max_context_turns: int = 8  # provider calls since the last trim
+    max_context_tokens: int = 60_000  # prompt size of the last provider call
 
 
 @dataclass(frozen=True)

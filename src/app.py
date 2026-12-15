@@ -113,6 +113,8 @@ def create_default_app() -> FastAPI:
         api_key=api_key,
         max_iterations=budget.max_iterations,
         max_tool_calls=budget.max_tool_calls,
+        max_context_turns=budget.max_context_turns,
+        max_context_tokens=budget.max_context_tokens,
         live_agent=_switch("TIMBER_LIVE_AGENT"),
         byok=_switch("TIMBER_BYOK"),
         custom_code=_switch("TIMBER_CUSTOM_CODE", default="off"),
@@ -193,7 +195,12 @@ def create_default_app() -> FastAPI:
         runner=make_runner(
             factory,
             tools,
-            budget=lambda: Budget(settings.max_iterations, settings.max_tool_calls),
+            budget=lambda: Budget(
+                settings.max_iterations,
+                settings.max_tool_calls,
+                settings.max_context_turns,
+                settings.max_context_tokens,
+            ),
             gate=gate,
             plan_check=plan.open_steps,
             brief=lambda: build_brief(store),

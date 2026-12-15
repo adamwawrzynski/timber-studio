@@ -104,7 +104,12 @@ async def test_anthropic_maps_response_and_request() -> None:
     request = messages.requests[0]
     assert request["model"] == "m"
     assert request["tools"] == [
-        {"name": "add_part", "description": "d", "input_schema": {"type": "object"}}
+        {
+            "name": "add_part",
+            "description": "d",
+            "input_schema": {"type": "object"},
+            "cache_control": {"type": "ephemeral"},
+        }
     ]
     tool_result = request["messages"][1]["content"][0]
     assert tool_result["type"] == "tool_result"
@@ -163,7 +168,9 @@ async def test_system_prompt_is_optional() -> None:
     await AnthropicProvider(client=SimpleNamespace(messages=without)).complete(
         history, []
     )
-    assert with_system.requests[0]["system"] == "Be brief"
+    assert with_system.requests[0]["system"] == [
+        {"type": "text", "text": "Be brief", "cache_control": {"type": "ephemeral"}}
+    ]
     assert "system" not in without.requests[0]
 
 
@@ -179,9 +186,15 @@ async def test_user_and_empty_text_assistant_messages() -> None:
         history, []
     )
     user, assistant = messages.requests[0]["messages"]
-    assert user == {"role": "user", "content": "build"}
+    assert user == {"role": "user", "content": "build"}  # only the newest is marked
     assert assistant["content"] == [
-        {"type": "tool_use", "id": "t1", "name": "add_part", "input": {"name": "Leg"}}
+        {
+            "type": "tool_use",
+            "id": "t1",
+            "name": "add_part",
+            "input": {"name": "Leg"},
+            "cache_control": {"type": "ephemeral"},
+        }
     ]
 
 
