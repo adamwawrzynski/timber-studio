@@ -1,5 +1,7 @@
 // Test-only composition of TopBar + Chat + a viewport stub around useProject (App.tsx in group F mirrors this).
+import { fireEvent, waitFor } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
+import { expect } from "vitest";
 import type { AgentEvent, RunView, StepView } from "../../api/types";
 import { type ProjectApi, useProject } from "../../state/useProject";
 import { StepDrawer } from "../StepDrawer";
@@ -53,4 +55,14 @@ export function Harness({ api, storage, useRunFeed, openId }: { api: ProjectApi;
       </main>
     </>
   );
+}
+
+/** Opens every collapsed run container and phase (finished work is collapsed by default). */
+export async function expandRuns() {
+  await waitFor(() => expect(document.querySelector(".run-block")).not.toBeNull());
+  for (let pass = 0; pass < 3; pass++) {
+    const closed = Array.from(document.querySelectorAll<HTMLElement>('.run-block button[aria-expanded="false"]'));
+    if (closed.length === 0) return;
+    for (const b of closed) fireEvent.click(b);
+  }
 }

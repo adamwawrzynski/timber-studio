@@ -15,6 +15,17 @@ const LOOK: Record<BadgeStatus, { Icon: ComponentType<{ size?: number; "aria-hid
   budget_exceeded: { Icon: TriangleAlert, tone: "warning" },
 };
 
+/** Icon-only status for dense rows; the label stays in the DOM for screen readers. */
+export function StatusIcon({ status }: { status: BadgeStatus }) {
+  const { Icon, tone } = LOOK[status];
+  return (
+    <span className={`status-icon status--${tone}`}>
+      <Icon size={16} aria-hidden={true} className={status === "running" ? "status__spin" : undefined} />
+      <span className="sr-only">{t(`status.${status}`)}</span>
+    </span>
+  );
+}
+
 export function StatusBadge({ status }: { status: BadgeStatus }) {
   const { Icon, tone } = LOOK[status];
   return (

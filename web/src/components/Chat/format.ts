@@ -1,4 +1,4 @@
-import type { RunView } from "../../api/types";
+import type { RunView, StepView } from "../../api/types";
 import { t } from "../../i18n/t";
 
 /** Short result of a step: `output.summary` when it is a string, otherwise compact JSON cut to 60 chars. */
@@ -28,3 +28,32 @@ export function relativeTime(iso: string, now = Date.now()): string {
   }
   return relative.format(0, "second");
 }
+
+export interface Phase {
+  key: string;
+  steps: StepView[];
+  status: "running" | "error" | "ok";
+}
+
+// Until the backend names phases (`step.phase` is null), checks are "verify" and everything else "design".
+const phaseOf = (s: StepView) => s.phase ?? (s.kind === "check" ? "verify" : "design");
+
+/** Consecutive steps of the same phase form one stage: design → verify → design (repair) → verify reads as the run happened. */
+export function groupPhases(steps: StepView[]): Phase[] {
+  const phases: Phase[] = [];
+  for (const step of steps) {
+    const key = phaseOf(step);
+    const last = phases[phases.length - 1];
+    if (last?.key === key) last.steps.push(step);
+    else phases.push({ key, steps: [step], status: "ok" });
+  }
+  for (const p of phases) {
+    p.status = p.steps.some((s) => s.status === "error") ? "error" : p.steps.some((s) => s.status === "running") ? "running" : "ok";
+  }
+  return phases;
+}
+
+export const phaseDuration = (p: Phase) => {
+  const ms = p.steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
+  return ms >= 1000 ? t("run.duration", { s: (ms / 1000).toFixed(1) }) : t("run.stepDuration", { ms });
+};

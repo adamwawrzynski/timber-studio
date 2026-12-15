@@ -5,13 +5,14 @@ import { fixtures, verificationReport, verifyStep } from "../api/fixtures";
 import type { CheckView } from "../api/types";
 import { StepDrawer } from "./StepDrawer";
 import { fakeApi, memoryStorage } from "./Chat/testApi";
-import { createFakeFeed, Harness } from "./Chat/testHarness";
+import { createFakeFeed, expandRuns, Harness } from "./Chat/testHarness";
 
 async function openDrawer() {
   const api = fakeApi({ listRuns: vi.fn(async () => [fixtures.runs[0]!]), getMessages: vi.fn(async () => fixtures.messages.slice(0, 1)) });
   const storage = memoryStorage();
   render(<Harness api={api} storage={storage} openId={fixtures.project.id} useRunFeed={createFakeFeed().useRunFeed} />);
   const user = userEvent.setup();
+  await expandRuns();
   const line = await screen.findByRole("button", { name: /add_part/ });
   await user.click(line);
   return { user, line };

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { fixtures, verificationReport } from "./api/fixtures";
 import type { AgentEvent, VerificationAnswer } from "./api/types";
-import { createFakeFeed } from "./components/Chat/testHarness";
+import { createFakeFeed, expandRuns } from "./components/Chat/testHarness";
 import { fakeApi, memoryStorage } from "./components/Chat/testApi";
 import { PROJECT_KEY } from "./state/useProject";
 
@@ -93,6 +93,7 @@ describe("App", () => {
     const getVerification = vi.fn<() => Promise<VerificationAnswer>>().mockResolvedValueOnce(answer(repair)).mockResolvedValue(answer(pass));
     const feed = createFakeFeed();
     const api = setup({ getRun: vi.fn(async () => detail), listRuns: vi.fn(async () => [fixtures.runs[0]!]) }, getVerification, feed);
+    await expandRuns();
     const lines = await screen.findAllByRole("button", { name: /verify_design/ });
     expect(within(lines[0]!).getByText("Needs repair")).toBeInTheDocument();
     expect(within(lines[1]!).getByText("Pass")).toBeInTheDocument();

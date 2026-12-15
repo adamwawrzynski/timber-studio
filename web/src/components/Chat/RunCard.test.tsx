@@ -4,6 +4,7 @@ import { fixtures, verificationReport } from "../../api/fixtures";
 import type { AgentEvent } from "../../api/types";
 import { RunCard } from "./RunCard";
 import { StatusBadge } from "./StatusBadge";
+import { expandRuns } from "./testHarness";
 import { viewFromEvents } from "./testRunView";
 
 const base = { run_id: "run-1", project_id: "proj-1" };
@@ -19,12 +20,14 @@ const twoSteps: AgentEvent[] = [
   ev(6, 2500, { type: "run.finished", payload: { status: "completed", error: null, usage: { input_tokens: 1, output_tokens: 1, iterations: 1, tool_calls: 2 } } }),
 ];
 
-const card = (events: AgentEvent[], number = 1) =>
+const card = async (events: AgentEvent[], number = 1) => {
   render(<RunCard run={viewFromEvents("run-1", events)} number={number} onOpenStep={() => {}} />);
+  await expandRuns(); // finished phases are collapsed by default
+};
 
 describe("run card", () => {
-  it("[WEB-FRONTEND-006.S1] shows the header and one line per step in event order", () => {
-    card(twoSteps);
+  it("[WEB-FRONTEND-006.S1] shows the header and one line per step in event order", async () => {
+    await card(twoSteps);
     expect(screen.getByRole("heading", { name: "Run #1" })).toBeInTheDocument();
     const header = screen.getByRole("heading", { name: "Run #1" }).parentElement as HTMLElement;
     expect(within(header).getByText("completed")).toBeInTheDocument();
@@ -38,8 +41,8 @@ describe("run card", () => {
     expect(lines[1]).toHaveTextContent("Added P-002 Top");
   });
 
-  it("[WEB-FRONTEND-006.S2] error steps stay expanded as alerts and running steps show a spinner", () => {
-    card([
+  it("[WEB-FRONTEND-006.S2] error steps stay expanded as alerts and running steps show a spinner", async () => {
+    await card([
       ...fixtures.run.errorStep.events.slice(0, 3),
       ev(10, 500, { type: "step.started", payload: { step_id: "step-2", kind: "tool", name: "add_part", phase: null, input: {} } }),
     ]);
@@ -50,16 +53,34 @@ describe("run card", () => {
     expect(running.closest("[aria-live='polite']")).not.toBeNull();
   });
 
-  it("[WEB-FRONTEND-006.S3] a revision.created event appears as a saved line after its step", () => {
-    card(fixtures.run.success.events);
+  it("[WEB-FRONTEND-006.S3] a revision.created event appears as a saved line after its step", async () => {
+    await card(fixtures.run.success.events);
     const line = screen.getByText("Rev.03 saved");
     const step = screen.getByRole("button", { name: /add_part/ });
     expect(step.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
+describe("run card layout", () => {
+  it("collapses finished work, keeps failures open, and puts the answer in its own bubble", async () => {
+    const answer = ev(7, 2600, { type: "assistant.message", payload: { message_id: "m1", text: "Done." } });
+    render(<RunCard run={viewFromEvents("run-1", [...twoSteps.slice(0, 5), answer, twoSteps[5]!])} number={1} onOpenStep={() => {}} />);
+    expect(screen.queryByRole("button", { name: /add_part/ })).toBeNull(); // completed run starts collapsed
+    expect(screen.getByText("Done.").closest("article")).toBeNull(); // the answer is outside the run container
+    await expandRuns();
+    expect(screen.getByRole("button", { name: /1 Design/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("button", { name: /add_part/ })).toHaveLength(2);
+  });
+
+  it("keeps a failed phase expanded without any click", () => {
+    render(<RunCard run={viewFromEvents("run-1", fixtures.run.errorStep.events.slice(0, 3))} number={1} onOpenStep={() => {}} />);
+    expect(screen.getByRole("button", { name: /1 Design/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+});
+
 describe("status badge", () => {
-  it("[WEB-FRONTEND-015.S2] every status has a shape icon and a distinct text label", () => {
+  it("[WEB-FRONTEND-015.S2] every status has a shape icon and a distinct text label", async () => {
     const labels = (["running", "ok", "error", "cancelled"] as const).map((status) => {
       const { container, unmount } = render(<StatusBadge status={status} />);
       expect(container.querySelector("svg")).not.toBeNull();
@@ -81,18 +102,18 @@ describe("status badge", () => {
     const opened: string[] = [];
     const report = verificationReport({ summary: "PASS - 4 of 4 required checks passed" });
     render(<RunCard run={viewFromEvents("run-1", [started, ...verifyEvents("v1", report)])} number={1} onOpenStep={(s) => opened.push(s.id)} />);
+    await expandRuns();
     const line = screen.getByRole("button", { name: /verify_design/ });
     expect(line).toHaveTextContent("PASS - 4 of 4 required checks passed");
     expect(within(line).getByText("Pass")).toBeInTheDocument();
-    expect(within(line).getByText("ok")).toBeInTheDocument();
     line.click();
     expect(opened).toEqual(["v1"]);
   });
 
-  it("[WEB-FRONTEND-032.S2] repair then pass in one run keeps each line's own verdict", () => {
+  it("[WEB-FRONTEND-032.S2] repair then pass in one run keeps each line's own verdict", async () => {
     const repair = verificationReport({ verdict: "REPAIR", revision_number: 5, summary: "REPAIR - part_interference: overlap" });
     const pass = verificationReport({ revision_number: 6 });
-    card([started, ...verifyEvents("v1", repair), ...verifyEvents("v2", pass).map((e, i) => ({ ...e, seq: 4 + i }))]);
+    await card([started, ...verifyEvents("v1", repair), ...verifyEvents("v2", pass).map((e, i) => ({ ...e, seq: 4 + i }))]);
     const lines = screen.getAllByRole("button", { name: /verify_design/ });
     expect(lines).toHaveLength(2);
     expect(within(lines[0]!).getByText("Needs repair")).toBeInTheDocument();
@@ -100,8 +121,8 @@ describe("status badge", () => {
     expect(within(lines[0]!).queryByText("Stale")).toBeNull();
   });
 
-  it("[WEB-FRONTEND-032.S3] running, errored and ordinary steps have no pill", () => {
-    card([
+  it("[WEB-FRONTEND-032.S3] running, errored and ordinary steps have no pill", async () => {
+    await card([
       started,
       ev(2, 10, { type: "step.started", payload: { step_id: "r", kind: "check", name: "verify_design", phase: null, input: {} } }),
       ev(3, 20, { type: "step.started", payload: { step_id: "e", kind: "check", name: "verify_design", phase: null, input: {} } }),

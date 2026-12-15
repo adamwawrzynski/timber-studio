@@ -79,19 +79,67 @@
   color: var(--ink-muted);
 }
 
-.run__steps {
-  margin: var(--space-3) 0 0;
+.run-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.run__title {
+  margin: 0;
+}
+
+.run__toggle,
+.phase__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  text-align: left;
+}
+
+.phase__header {
+  width: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-dense);
+}
+
+.phase__header:hover {
+  background: var(--surface-sunken);
+}
+
+.phase__name {
+  font-weight: 600;
+}
+
+.phase__count {
+  margin-left: auto;
+  font-size: var(--text-meta);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.phase__steps {
+  margin: 0 0 var(--space-1) var(--space-4);
   padding: 0;
   list-style: none;
 }
 
+.run__body[hidden],
+.phase__steps[hidden] {
+  display: none;
+}
+
 .step__line {
-  display: grid;
-  grid-template-columns: auto 1fr; /* name, summary; the optional verdict pill, duration and status follow as auto columns */
-  grid-auto-flow: column;
-  grid-auto-columns: auto;
+  display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   min-height: 44px;
   padding: 0 var(--space-2);
@@ -106,21 +154,65 @@
   background: var(--surface-sunken);
 }
 
+.step__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  background: var(--status-not-evaluated-tint);
+  color: var(--status-not-evaluated-text);
+}
+
+.step__icon--skill,
+.step__icon--plan { background: var(--status-warning-tint); color: var(--status-warning-text); }
+.step__icon--code { background: var(--status-stale-tint); color: var(--status-stale-text); }
+.step__icon--check { background: var(--status-pass-tint); color: var(--status-pass-text); }
+.step__icon--ask { background: var(--status-inconclusive-tint); color: var(--status-inconclusive-text); }
+.step__icon--error { background: var(--status-fail-tint); color: var(--status-fail-text); }
+
+.step__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .step__name {
   font-family: var(--font-mono);
 }
 
 .step__summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--ink-muted);
 }
 
 .step__duration {
   font-family: var(--font-mono);
   font-size: var(--text-meta);
+  font-weight: 400;
   color: var(--ink-muted);
+}
+
+.step__go {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.status-icon {
+  display: inline-flex;
+  flex: none;
+  background: transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .step__error,
@@ -140,9 +232,18 @@
   color: var(--ink-muted);
 }
 
+/* The agent's reply: its own chat bubble under the run container. */
 .run__answer {
-  margin-top: var(--space-3);
+  align-self: flex-start;
+  max-width: 92%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-lg);
   font-size: var(--text-chat);
+}
+
+.run__answer p:last-child {
+  margin-bottom: 0;
 }
 
 .run__answer p {
