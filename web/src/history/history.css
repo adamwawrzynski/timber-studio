@@ -1,0 +1,138 @@
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  color: var(--ink);
+}
+
+.history__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.history__title {
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-heading);
+}
+
+.history__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.history__btn[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+  color: var(--primary);
+}
+
+.history__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.history__btn:focus-visible {
+  outline: 2px solid var(--sel);
+  outline-offset: 2px;
+}
+
+.history__muted {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.history__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.history__head,
+.history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.history__num {
+  font-weight: 600;
+}
+
+.history__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.history__card h3,
+.history__card p {
+  margin: 0;
+}
+
+.history__diff,
+.history__ids {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__ids {
+  padding-left: var(--space-3);
+  color: var(--ink-muted);
+}
+
+/* Same outline pattern as the 3D overlay: solid / dashed / dotted + colour, so the legend works in grayscale too. */
+.history__swatch {
+  display: inline-block;
+  width: 28px;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+  border-top: 4px solid var(--ink-muted);
+}
+
+.history__swatch--added {
+  border-top-style: solid;
+  border-top-color: var(--diff-added);
+}
+
+.history__swatch--removed {
+  border-top-style: dashed;
+  border-top-color: var(--diff-removed);
+}
+
+.history__swatch--modified {
+  border-top-style: dotted;
+  border-top-color: var(--diff-modified);
+}

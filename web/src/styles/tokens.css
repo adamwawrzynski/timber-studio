@@ -30,6 +30,11 @@
   --status-stale-text: #35617F;
   --status-stale-tint: #E4EEF5;
 
+  /* Revision diff overlay: colour + outline pattern (solid / dashed / dotted) */
+  --diff-added: #1B6B41;
+  --diff-removed: #A8231B;
+  --diff-modified: #9A6200;
+
   /* 3D viewport */
   --vp-bg: linear-gradient(#EFEBE3, #E4DED1);
   --vp-grid: #D9D2C3;

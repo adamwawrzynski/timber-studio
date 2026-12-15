@@ -1,3 +1,4 @@
+import { historyEn } from "../history/strings";
 import { requirementsEn } from "../requirements/strings";
 import { referencesEn } from "../references/strings";
 import { settingsEn } from "../settings/strings";
@@ -240,4 +241,4 @@ export const en: Record<string, string> = {
 };
 
 // Feature catalogs live next to their features (web/src/<feature>/strings.ts) and are merged here.
-Object.assign(en, requirementsEn, referencesEn, settingsEn);
+Object.assign(en, historyEn, requirementsEn, referencesEn, settingsEn);
