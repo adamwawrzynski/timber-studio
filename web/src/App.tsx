@@ -31,7 +31,6 @@ import { ReferencesButton } from "./references/ReferencesButton";
 import { ReferencesPanel } from "./references/ReferencesPanel";
 import { type ReferencesApi, referencesApi } from "./references/api";
 import { useReferences } from "./references/useReferences";
-import { RequirementChips } from "./requirements/RequirementChips";
 import { RequirementsButton } from "./requirements/RequirementsButton";
 import { RequirementsPanel } from "./requirements/RequirementsPanel";
 import { RequirementsToast } from "./requirements/RequirementsToast";
@@ -222,7 +221,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
         actions={
           p.project && (
             <>
-              <RequirementsButton count={proposedCount} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />
+              <RequirementsButton total={requirements.requirements.length} unreviewed={proposedCount} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />
               <ReferencesButton count={references.references.length} onOpen={(opener) => setPanel({ kind: "references", opener })} />
               <SettingsButton
                 ref={settingsButton}
@@ -303,7 +302,6 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
             onDismiss={() => setLockIds(null)}
           />
         )}
-        {p.transcript.length > 0 && <RequirementChips requirements={requirements.requirements} onOpen={(opener) => setPanel({ kind: "requirements", opener })} />}
         <RequirementsToast message={requirements.toast} />
       </Chat>
       <main>

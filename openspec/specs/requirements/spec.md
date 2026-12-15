@@ -79,7 +79,7 @@ The default tool set SHALL include `add_requirement {text, priority="should", so
 - **THEN** it mentions `get_requirements`, `add_requirement` and the instruction to name `REQ-` ids in revision summaries
 
 ### Requirement: REQUIREMENTS-006 — The requirements panel replaces the chat
-The web app SHALL open a Requirements panel in place of the chat (viewport stays live) from a top-bar button, with a "Back to chat" control. Each requirement SHALL show its id, text, priority, source and status, status and priority each as icon plus label (never colour alone). `proposed` requirements SHALL offer Confirm and Remove; any requirement SHALL offer editing its text. After a run, the app SHALL show a status toast "N requirements preserved · M updated" when requirements existed. After the first message of a project, requirement chips SHALL show in the chat.
+The web app SHALL open a Requirements panel in place of the chat (viewport stays live) from a top-bar button, with a "Back to chat" control. Each requirement SHALL show its id, text, priority, source and status, status and priority each as icon plus label (never colour alone). `proposed` requirements SHALL offer Confirm and Remove; any requirement SHALL offer editing its text. After a run, the app SHALL show a status toast "N requirements preserved · M updated" when requirements existed. The top-bar button SHALL show the total number of requirements as a badge and SHALL be visually emphasised (warning colour, pulse unless reduced motion is requested) while any requirement is `proposed`. Requirements SHALL NOT be shown in the chat.
 
 #### Scenario: REQUIREMENTS-006.S1 — Panel lists requirements with labelled attributes
 - **WHEN** the panel renders three requirements (confirmed must/user, proposed should/inferred, confirmed could/reference)
@@ -101,6 +101,6 @@ The web app SHALL open a Requirements panel in place of the chat (viewport stays
 - **WHEN** a run ends in which one of four requirements changed
 - **THEN** a status message reads "3 requirements preserved · 1 updated"
 
-#### Scenario: REQUIREMENTS-006.S6 — Chips show in the chat after the first message
-- **WHEN** a project has a message and two requirements
-- **THEN** two chips with the requirement texts show in the chat and open the panel when pressed
+#### Scenario: REQUIREMENTS-006.S6 — Button shows total and flags unreviewed requirements
+- **WHEN** a project has three requirements, two of them proposed
+- **THEN** the top-bar button shows "3", is emphasised, announces "3 in total, 2 to review", and opens the panel when pressed; with none proposed it is not emphasised

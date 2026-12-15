@@ -122,36 +122,10 @@
 }
 
 .req-btn:focus-visible,
-.req-chip:focus-visible,
 .req-button:focus-visible,
 .req-row__input:focus-visible {
   outline: 2px solid var(--sel);
   outline-offset: 2px;
-}
-
-.req-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.req-chip {
-  max-width: 220px;
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  overflow: hidden;
-  border: 1px solid var(--line-control);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-dense);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 .req-button {
@@ -175,11 +149,22 @@
   min-width: 18px;
   padding: 0 4px;
   border-radius: var(--radius-lg);
-  background: var(--status-warning-text);
+  background: var(--ink-muted);
   color: var(--surface);
   font-size: var(--text-meta);
   line-height: 18px;
   text-align: center;
+}
+
+/* Something waits for the user's decision: warning colour plus a pulsing ring. */
+.req-button--attention .req-button__badge {
+  background: var(--status-warning-text);
+  animation: req-pulse 1.6s ease-out infinite;
+}
+
+@keyframes req-pulse {
+  from { box-shadow: 0 0 0 0 var(--status-warning-text); }
+  to { box-shadow: 0 0 0 8px transparent; }
 }
 
 .req-toast {
@@ -194,5 +179,9 @@
 @media (prefers-reduced-motion: reduce) {
   .req-panel * {
     transition: none;
+  }
+
+  .req-button--attention .req-button__badge {
+    animation: none;
   }
 }
