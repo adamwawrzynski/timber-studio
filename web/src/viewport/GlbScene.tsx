@@ -45,6 +45,7 @@ export function GlbScene({ model, selectedId, onSelect, onClear, opacity = 1, in
     for (const material of nodes.flatMap(materialsOf)) {
       material.transparent = opacity < 1;
       material.opacity = opacity;
+      material.depthWrite = opacity >= 1; // see-through parts must not hide the ones behind them
     }
   }, [nodes, opacity]);
 

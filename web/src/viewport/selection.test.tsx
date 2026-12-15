@@ -1,7 +1,8 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { Mesh, MeshStandardMaterial } from "three";
 import { fixtures } from "../api/fixtures";
 import { PartsScene } from "./PartsScene";
 import { pruneSelection } from "./pruneSelection";
@@ -62,5 +63,19 @@ describe("selection", () => {
     expect(pruneSelection(parts, "P-002")).toBe("P-002");
     expect(pruneSelection(parts.filter((p) => p.id !== "P-002"), "P-002")).toBeNull();
     expect(pruneSelection(parts, null)).toBeNull();
+  });
+});
+
+describe("opacity", () => {
+  it("the Opacity slider makes the model see-through", () => {
+    render(<Viewport parts={parts} selectedId={null} onSelect={() => {}} onClear={() => {}} revisionError={false} />);
+    fireEvent.change(screen.getByRole("slider", { name: "Opacity" }), { target: { value: "0.4" } });
+    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("0.4");
+  });
+
+  it("PartsScene draws transparent, depth-write-free materials below full opacity", async () => {
+    const renderer = await ReactThreeTestRenderer.create(<PartsScene parts={parts} selectedId={null} onSelect={() => {}} onClear={() => {}} opacity={0.4} />);
+    const material = (renderer.scene.findByProps({ name: "P-002" }).instance as unknown as Mesh).material as MeshStandardMaterial;
+    expect([material.transparent, material.opacity, material.depthWrite]).toEqual([true, 0.4, false]);
   });
 });
