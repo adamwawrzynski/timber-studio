@@ -28,7 +28,7 @@ export interface RevisionActions {
   projectId: string;
   onRestored: (revision: Revision) => void;
   /** The "Open full history" link is rendered only when this is given (History panel, Phase 3.3). */
-  onOpenHistory?: () => void;
+  onOpenHistory?: (opener: HTMLElement | null) => void;
 }
 
 export function TopBar({
@@ -92,7 +92,13 @@ export function TopBar({
               currentNumber={revisionNumber}
               verification={verification}
               onClose={close}
-              onOpenHistory={revisions.onOpenHistory}
+              onOpenHistory={
+                revisions.onOpenHistory &&
+                (() => {
+                  close(false);
+                  revisions.onOpenHistory?.(button.current);
+                })
+              }
               onRestored={(revision, from) => {
                 revisions.onRestored(revision);
                 setRestored(t("revisions.restored", { from: pad(from), to: pad(revision.number) }));

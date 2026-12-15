@@ -35,6 +35,9 @@ describe("design tokens", () => {
       "--status-inconclusive-tint": "#ECE9F7",
       "--status-stale-text": "#35617F",
       "--status-stale-tint": "#E4EEF5",
+      "--diff-added": "#1B6B41",
+      "--diff-removed": "#A8231B",
+      "--diff-modified": "#9A6200",
       "--topbar-height": "56px",
       "--chat-width": "440px",
     });
