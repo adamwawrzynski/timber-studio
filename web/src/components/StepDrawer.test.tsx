@@ -32,6 +32,16 @@ describe("step drawer", () => {
     expect(within(dialog).getByText(/"type": "step.finished"/)).toBeInTheDocument();
   });
 
+  it("copies the input and output logs to the clipboard", async () => {
+    const { user } = await openDrawer();
+    const dialog = await screen.findByRole("dialog", { name: "Step details" });
+    await user.click(within(dialog).getByRole("button", { name: "Copy Output" }));
+    expect(await navigator.clipboard.readText()).toContain('"part_id": "P-003"');
+    expect(within(dialog).getByText("Copied")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Copy Input" }));
+    expect(await navigator.clipboard.readText()).toContain('"Shelf"');
+  });
+
   it("[WEB-FRONTEND-007.S2] Escape closes the drawer and returns focus to the step line", async () => {
     const { user, line } = await openDrawer();
     await screen.findByRole("dialog", { name: "Step details" });

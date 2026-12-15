@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { AgentEvent, RunView, StepView } from "../api/types";
 import { t } from "../i18n/t";
@@ -38,10 +38,33 @@ interface DrawerProps {
   onOpenInspector?: (runId: string, stepId: string) => void;
 }
 
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = () => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <button type="button" className="drawer__copy" aria-label={t("drawer.copy", { name: label })} onClick={copy}>
+      {copied ? <Check size={14} aria-hidden={true} /> : <Copy size={14} aria-hidden={true} />}
+      <span>{copied ? t("drawer.copied") : t("drawer.copyShort")}</span>
+    </button>
+  );
+}
+
+/** A titled log block with a button that copies its text. */
 function TextSection({ title, text }: { title: string; text: string | null }) {
   return text === null ? null : (
     <>
-      <h3>{title}</h3>
+      <div className="drawer__sectionhead">
+        <h3>{title}</h3>
+        <CopyButton text={text} label={title} />
+      </div>
       <pre>{text}</pre>
     </>
   );
@@ -127,19 +150,12 @@ export function StepDrawer({ step, events, trigger, onClose, runId, decisions, r
             {step.kind === "code" && <TextSection title={t("drawer.code")} text={str(step.input.code)} />}
             {step.kind === "code" && <TextSection title={t("drawer.diff")} text={str(step.output?.diff)} />}
             {step.kind === "skill" && <TextSection title={t("drawer.excerpt")} text={str(step.output?.excerpt)} />}
-            <h3>{t("drawer.input")}</h3>
-            <pre>{json(step.input)}</pre>
-            <h3>{t("drawer.output")}</h3>
-            <pre>{json(step.output)}</pre>
-            {step.error && (
-              <>
-                <h3>{t("drawer.error")}</h3>
-                <pre>{step.error}</pre>
-              </>
-            )}
+            <TextSection title={t("drawer.input")} text={json(step.input)} />
+            <TextSection title={t("drawer.output")} text={json(step.output)} />
+            <TextSection title={t("drawer.error")} text={step.error || null} />
           </>
         ) : (
-          <pre>{json(events.filter((e) => stepIdOf(e) === step.id))}</pre>
+          <TextSection title={t("drawer.raw")} text={json(events.filter((e) => stepIdOf(e) === step.id))} />
         )}
       </div>
     </div>

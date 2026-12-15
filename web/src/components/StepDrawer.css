@@ -62,8 +62,30 @@
   border-bottom-color: var(--primary);
 }
 
-.drawer__panel h3 {
+.drawer__sectionhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin: var(--space-4) 0 var(--space-2);
+}
+
+.drawer__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-dense);
+  cursor: pointer;
+}
+
+.drawer__panel h3 {
+  margin: 0;
   font-size: var(--text-dense);
   color: var(--ink-muted);
 }
