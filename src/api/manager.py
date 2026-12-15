@@ -1,6 +1,7 @@
 """Run lifecycle: start, persist-then-publish events, guarantee termination, cancel."""
 
 import asyncio
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -8,6 +9,8 @@ from src.api.runs import AgentRunner, RunContext, Settings
 from src.domain.events import AgentEvent
 from src.domain.models import Part, Revision
 from src.store.sqlite import Store
+
+logger = logging.getLogger(__name__)
 
 
 class _Handle:
@@ -119,7 +122,8 @@ class RunManager:
                     project=_Handle(self.store, project_id, run_id),
                 )
                 status, error = await self._run_runner(self.runner, ctx, cancel)
-        except Exception as exc:  # noqa: BLE001 - never let a runner crash escape the supervisor
+        except Exception as exc:
+            logger.exception("run %s crashed", run_id)
             status, error = "failed", type(exc).__name__
         finally:
             self.ensure_finished(run_id, status, error)

@@ -1,12 +1,15 @@
 """OpenAI Chat Completions adapter (non-streaming; optional extra `openai`)."""
 
 import json
+import logging
 import os
 from collections.abc import Callable
 from typing import Any
 
 from src.agent.providers.base import ProviderUnavailable
 from src.agent.types import AssistantTurn, ChatMessage, ToolCall, ToolSpec, Usage
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "gpt-4.1-mini"
 
@@ -56,7 +59,18 @@ class OpenAIProvider:
                 }
                 for s in tool_specs
             ]
-        response = await self._client.chat.completions.create(**request)
+        logger.info(
+            "openai request: model=%s messages=%d tools=%d",
+            self.model,
+            len(api_messages),
+            len(tool_specs),
+        )
+        try:
+            response = await self._client.chat.completions.create(**request)
+        except Exception:
+            # NotFoundError usually means a wrong model name or base URL; the SDK exception has the API's reason
+            logger.exception("openai request failed (model=%s)", self.model)
+            raise
         message = response.choices[0].message
         text = message.content or ""
         calls = [

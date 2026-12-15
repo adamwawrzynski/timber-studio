@@ -2,6 +2,7 @@
 
 import asyncio
 import inspect
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
@@ -11,6 +12,8 @@ from src.agent.providers.base import LLMProvider
 from src.agent.tools import Tool, ToolContext
 from src.agent.types import Budget, ChatMessage, RunResult, ToolCall, ToolResult
 from src.verify.models import Verdict
+
+logger = logging.getLogger(__name__)
 
 Emit = Callable[[str, dict[str, Any]], object]
 
@@ -92,6 +95,7 @@ async def run_agent(
             raise
         except Exception as exc:  # noqa: BLE001 - tool failures are observations, not crashes
             message = str(exc) or type(exc).__name__
+            logger.warning("run %s: tool %s failed: %s", run_id, call.name, message)
             close("error", {"error": message}, message)
             return ToolResult(call.id, {"error": message}, is_error=True)
         close("ok", output, None)
@@ -138,6 +142,7 @@ async def run_agent(
                 chunks.append(chunk)
                 emit("assistant.delta", {"message_id": message_id, "text": chunk})
 
+            logger.info("run %s: provider turn %d", run_id, usage["iterations"])
             turn = await provider.complete(messages, specs, on_text)
             usage["input_tokens"] += turn.usage.input_tokens
             usage["output_tokens"] += turn.usage.output_tokens
@@ -176,5 +181,8 @@ async def run_agent(
     except asyncio.CancelledError:
         finish("cancelled")
         raise
-    except Exception as exc:  # noqa: BLE001 - only the class name leaves the loop
+    except Exception as exc:
+        logger.exception(
+            "run %s failed", run_id
+        )  # full traceback stays in the server log
         return finish("failed", type(exc).__name__)

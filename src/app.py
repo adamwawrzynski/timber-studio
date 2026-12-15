@@ -5,6 +5,7 @@ Run: `uv run uvicorn src.app:create_default_app --factory`
 
 import contextlib
 import dataclasses
+import logging
 import os
 import threading
 from collections.abc import Callable
@@ -62,6 +63,10 @@ def _budget() -> Budget:
 def create_default_app() -> FastAPI:
     # Real environment variables win over the file; a missing file is fine.
     load_dotenv(_env("TIMBER_ENV_FILE") or Path.cwd() / ".env", override=False)
+    logging.basicConfig(
+        level=(_env("TIMBER_LOG_LEVEL") or "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     # Never the scripted demo by default: a keyless start must show the no-key state, not a fake agent run.
     provider = _env("TIMBER_PROVIDER") or (
         "anthropic"
