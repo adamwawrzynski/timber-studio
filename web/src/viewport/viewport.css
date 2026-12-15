@@ -279,3 +279,6 @@
   pointer-events: none;
   user-select: none;
 }
+.vp-opacity {
+  bottom: calc(var(--space-4) + 52px);
+}

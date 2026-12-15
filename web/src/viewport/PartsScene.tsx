@@ -58,7 +58,7 @@ export function PartsScene({ parts, selectedId, onSelect, onClear, opacity = 1, 
             {mesh.kind === "cylinder" && <cylinderGeometry args={[mesh.size[0] / 2, mesh.size[0] / 2, mesh.size[1], 32]} />}
             {mesh.kind === "tapered_leg" && <cylinderGeometry args={[SQUARE_RADIUS, SQUARE_RADIUS * mesh.taper, 1, 4]} onUpdate={turnQuarter} />}
             {mesh.kind !== "cylinder" && mesh.kind !== "tapered_leg" && <boxGeometry args={mesh.size} />}
-            <meshStandardMaterial color={mesh.color} transparent={opacity < 1} opacity={opacity} wireframe={wireframe} />
+            <meshStandardMaterial color={mesh.color} transparent={opacity < 1} opacity={opacity} depthWrite={opacity >= 1} wireframe={wireframe} />
             {mesh.locked && <LockMark padlockAt={[0, mesh.kind === "tapered_leg" ? 0.5 + 0.04 / mesh.size[1] : mesh.size[1] / 2 + 0.04, 0]} />}
             {decorate?.(part)}
             {part.id === selectedId && <Edges color={sceneTheme.selection} lineWidth={3} />}

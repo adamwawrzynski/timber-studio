@@ -146,6 +146,7 @@ export const en: Record<string, string> = {
   "view.partsList": "Parts list",
   "view.shortcuts": "Show keyboard shortcuts",
   "explode.label": "Assembled / Exploded",
+  "opacity.label": "Opacity",
   "explode.assembled": "Assembled",
   "explode.exploded": "Exploded {pct}%",
   "measure.pickSecond": "Pick a second point",

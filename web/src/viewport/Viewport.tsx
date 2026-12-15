@@ -12,6 +12,7 @@ import { DiffScene } from "./DiffScene";
 import { Dimensions } from "./Dimensions";
 import { distanceMm, partGapMm } from "./measure";
 import { ExplodeSlider } from "./ExplodeSlider";
+import { OpacitySlider } from "./OpacitySlider";
 import { ModelLayer, type SceneLayer } from "./ModelLayer";
 import { SelectionCard } from "./SelectionCard";
 import { sceneTheme } from "./sceneTheme";
@@ -77,6 +78,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
   const [tool, setTool] = useState<Tool>("select");
   const [wireframe, setWireframe] = useState(false);
   const [explode, setExplode] = useState(0);
+  const [modelOpacity, setModelOpacity] = useState(1);
   const [isolatedId, setIsolatedId] = useState<string | null>(null);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const [helpOpen, setHelpOpen] = useState(false);
@@ -220,7 +222,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
             selectedId={selectedId}
             onSelect={clickSelect}
             onClear={clickClear}
-            opacity={progress}
+            opacity={progress * modelOpacity}
             offsetsMm={offsets}
             hiddenIds={hidden}
             wireframe={wireframe}
@@ -230,7 +232,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
           {selected && !diffOverlay && !hidden.has(selected.id) && <Dimensions part={selected} offsetMm={offsets[selected.id]} />}
           {fromLayer && !diffOverlay && (
             <>
-              <ModelLayer layer={fromLayer} loadModel={loadModel} selectedId={null} onSelect={onSelect} onClear={onClear} opacity={1 - progress} interactive={false} />
+              <ModelLayer layer={fromLayer} loadModel={loadModel} selectedId={null} onSelect={onSelect} onClear={onClear} opacity={(1 - progress) * modelOpacity} interactive={false} />
               <Ticker onTick={tick} />
             </>
           )}
@@ -240,6 +242,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
       </div>
       <Toolbar tool={tool} onTool={chooseTool} onFit={fit} />
       <ViewControls onView={view} onZoom={(f) => rigRef.current?.zoom(f)} wireframe={wireframe} onWireframe={() => setWireframe((w) => !w)} onShortcuts={() => setHelpOpen(true)} onTogglePartsList={onTogglePartsList} />
+      {to.length > 0 && <OpacitySlider value={modelOpacity} onChange={setModelOpacity} />}
       {to.length > 0 && <ExplodeSlider value={explode} onChange={setExplode} reducedMotion={reducedMotion} />}
       <div className="viewport__selection" aria-live="polite">
         {selected && <SelectionCard part={selected} onClear={onClear} onAsk={onAsk} isolated={isolatedId !== null} onIsolate={isolate} onToggleLock={toggleLock} />}
