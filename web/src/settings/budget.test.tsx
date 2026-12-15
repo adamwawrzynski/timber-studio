@@ -11,7 +11,7 @@ import { raiseLimitThenContinue } from "./raise";
 import { composerDisabled } from "../components/Chat/states/config";
 
 const step = (id: string, over: Partial<StepView> = {}): StepView => ({
-  id, kind: "tool", name: "add_part", phase: null, input: {}, output: null, error: null, status: "ok", durationMs: 1, ...over,
+  id, kind: "tool", name: "add_part", phase: null, decisionId: null, revisionId: null, input: {}, output: null, error: null, status: "ok", durationMs: 1, ...over,
 });
 const run = (steps: StepView[]) => ({ runId: "r1", steps }) as unknown as RunView;
 
