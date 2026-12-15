@@ -35,6 +35,21 @@ def _call(arguments: str) -> SimpleNamespace:
     )
 
 
+@pytest.mark.anyio
+async def test_openai_sends_reasoning_effort_only_when_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TIMBER_REASONING_EFFORT", raising=False)
+    message = SimpleNamespace(content="ok", tool_calls=[])
+    provider, completions = _provider(message)
+    await provider.complete([ChatMessage("user", "hi")], [])
+    assert "reasoning_effort" not in completions.requests[0]
+    monkeypatch.setenv("TIMBER_REASONING_EFFORT", "none")
+    provider, completions = _provider(message)
+    await provider.complete([ChatMessage("user", "hi")], [])
+    assert completions.requests[0]["reasoning_effort"] == "none"
+
+
 @pytest.mark.requirement("AGENT-LOOP-020.S1")
 @pytest.mark.anyio
 async def test_openai_maps_response_and_request() -> None:

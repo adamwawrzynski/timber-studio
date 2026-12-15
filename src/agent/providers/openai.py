@@ -24,8 +24,14 @@ class OpenAIProvider:
         system: str | None = None,
         vision: bool = False,
         image_resolver: ImageResolver | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.model, self.system = model, system
+        # Reasoning models (e.g. gpt-6-luna) reject function tools on Chat Completions unless this is "none";
+        # models without reasoning (gpt-4.1-*) reject the parameter itself, so it is opt-in.
+        self.reasoning_effort = (
+            reasoning_effort or os.environ.get("TIMBER_REASONING_EFFORT") or None
+        )
         self.vision, self.image_resolver = vision, image_resolver
         if client is None:
             key = api_key or os.environ.get("OPENAI_API_KEY")
@@ -54,6 +60,8 @@ class OpenAIProvider:
         if self.system:
             api_messages.insert(0, {"role": "system", "content": self.system})
         request: dict[str, Any] = {"model": self.model, "messages": api_messages}
+        if self.reasoning_effort:
+            request["reasoning_effort"] = self.reasoning_effort
         if tool_specs:  # the API rejects an empty tools list
             request["tools"] = [
                 {

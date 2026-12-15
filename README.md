@@ -19,6 +19,7 @@ scripts/dev.sh
 | `TIMBER_PROVIDER` | from the keys | `openai` if `OPENAI_API_KEY` is set, else `anthropic` if `ANTHROPIC_API_KEY` is set, else `openai` without a key (the UI asks for one). `scripted` is an explicit offline **demo** with a fake agent trace, never the default |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | unset | key for the chosen provider; without it the app starts and a run fails with `ProviderUnavailable` |
 | `TIMBER_MODEL` | per provider | chat model; default `claude-sonnet-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) |
+| `TIMBER_REASONING_EFFORT` | unset | OpenAI only; set `none` for reasoning models such as `gpt-6-luna` (they reject function tools otherwise) |
 | `TIMBER_DB` | `data/timber.db` | SQLite file |
 | `TIMBER_MAX_ITERATIONS` | `8` | model turns per run |
 | `TIMBER_MAX_TOOL_CALLS` | `20` | tool calls per run |
