@@ -1,0 +1,54 @@
+.trace-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.trace-lane {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.trace-lane__name {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-dense);
+  color: var(--ink-muted);
+}
+
+.trace-lane__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trace-lane__none {
+  color: var(--ink-muted);
+  font-size: var(--text-dense);
+}
+
+.trace-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-dense);
+}
+
+button.trace-item {
+  cursor: pointer;
+}
+
+.trace-item__detail {
+  color: var(--ink-muted);
+}

@@ -4,21 +4,21 @@
 - A run's events come from the same source the chat uses (`RunView.events` via the feed / `initialEvents` in the transcript); find the smallest way for App to resolve a `RunView` by run id.
 
 ## 1. Foundations
-- [ ] 1.1 `inspector/redact.ts` (shared); tests `[WEB-FRONTEND-183.S1-S2]` first
-- [ ] 1.2 `trace/buildTrace.ts`; tests `[WEB-FRONTEND-170.S1]`, `[WEB-FRONTEND-171.S1]` first
+- [x] 1.1 `inspector/redact.ts` (shared); tests `[WEB-FRONTEND-183.S1-S2]` first
+- [x] 1.2 `trace/buildTrace.ts`; tests `[WEB-FRONTEND-170.S1]`, `[WEB-FRONTEND-171.S1]` first
 
 ## 2. Trace view
-- [ ] 2.1 Tests (RED) `[WEB-FRONTEND-172.S1-S2]`; swimlane view, step -> drawer, revision -> History handler
-- [ ] 2.2 Tests (RED) `[WEB-FRONTEND-173.S1]`; text list
+- [x] 2.1 Tests (RED) `[WEB-FRONTEND-172.S1-S2]`; swimlane view, step -> drawer, revision -> History handler
+- [x] 2.2 Tests (RED) `[WEB-FRONTEND-173.S1]`; text list
 
 ## 3. Run Inspector
-- [ ] 3.1 Tests (RED) `[WEB-FRONTEND-180.S1-S2]`; tree + detail + collapse + copy
-- [ ] 3.2 Tests (RED) `[WEB-FRONTEND-181.S1]`; filters
-- [ ] 3.3 Tests (RED) `[WEB-FRONTEND-182.S1]`; usage and latency
+- [x] 3.1 Tests (RED) `[WEB-FRONTEND-180.S1-S2]`; tree + detail + collapse + copy
+- [x] 3.2 Tests (RED) `[WEB-FRONTEND-181.S1]`; filters
+- [x] 3.3 Tests (RED) `[WEB-FRONTEND-182.S1]`; usage and latency
 
 ## 4. Integration
-- [ ] 4.1 Tests (RED) `[WEB-FRONTEND-174.S1]`; panel kinds, run-card "View trace", drawer shortcuts, `openTrace`/`openInspector`
+- [x] 4.1 Tests (RED) `[WEB-FRONTEND-174.S1]`; panel kinds, run-card "View trace", drawer shortcuts, `openTrace`/`openInspector`
 
 ## 5. Verify
-- [ ] 5.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-trace-and-inspector`
+- [x] 5.1 `vitest`, `tsc`, `eslint`, `uv run python scripts/check_requirement_coverage.py --change add-trace-and-inspector`
 - [ ] 5.2 Tick 4.2 and 4.3 in `docs/design/implementation-plan.md`
