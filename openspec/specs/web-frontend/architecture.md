@@ -634,10 +634,13 @@ flowchart TD
     D -->|no| C
     D -->|yes| E{"input.question is a string?"}
     E -->|no| C
-    E -->|yes| F(["question; options = string entries of input.options"])
+    E -->|yes| F(["question; options = string entries of input.options; preview = previewParts(input.preview), invalid entries dropped"])
     r80[["WEB-FRONTEND-080"]]
     C -.->|"WEB-FRONTEND-080<br/>S3 Only a running question shows a card"| r80
     F -.->|"WEB-FRONTEND-080<br/>S1 question and options"| r80
+    r81[["WEB-FRONTEND-081"]]
+    F -.->|"WEB-FRONTEND-081<br/>S1 the preview parts of an open question"| r81
+    C -.->|"WEB-FRONTEND-081<br/>S2 no preview once the step finished"| r81
 ```
 
 ## `AskCard` and `Question` (ask/AskCard.tsx)
@@ -651,7 +654,11 @@ flowchart TD
     E --> F{"free text blank?"}
     F -->|yes| G["Send answer disabled"]
     F -->|no| H["Send answer enabled"]
-    E --> I{"answer chosen"}
+    E --> SK["Propose it yourself button"]
+    SK --> I
+    E --> PV{"preview has parts?"}
+    PV -->|yes| PV1["note 'A preview is shown in the model.'"]
+    E --> I{"answer chosen (option, text or __skip__)"}
     H --> I
     I --> J["state pending: whole card disabled; answerQuestion(runId, answer)"]
     J --> K{"result"}
@@ -663,6 +670,9 @@ flowchart TD
     G -.->|"WEB-FRONTEND-080<br/>S2 Blank text cannot be sent"| r80
     J -.->|"WEB-FRONTEND-080<br/>S1 Options and text answer the question"| r80
     M -.->|"WEB-FRONTEND-080<br/>S2 failures stay on the card"| r80
+    SK -.->|"WEB-FRONTEND-080<br/>S4 Propose it yourself skips the questions"| r80
+    r81[["WEB-FRONTEND-081"]]
+    PV1 -.->|"WEB-FRONTEND-081<br/>S1 preview note on the card"| r81
 ```
 
 ## `pruneSelection` (viewport/pruneSelection.ts)
@@ -778,7 +788,10 @@ flowchart TD
     T -->|select| T1["click selects; background click clears"]
     T -->|"orbit / pan"| T2["clicks neither select nor clear"]
     T -->|measure| T3["surface points: second point -> distance; third restarts"]
-    A --> P{"parts empty?"}
+    A --> GH{"ghostsFor(preview, diffOverlay)"}
+    GH -->|"diff overlay shown"| GH1["no ghost"]
+    GH -->|"preview has parts"| GH2["PreviewScene: translucent dashed ghosts next to the model (WEB-FRONTEND-081.S1, S3)"]
+    A --> P{"parts empty and no ghost?"}
     P -->|yes| P1["empty-state text; explode slider hidden"]
     P -->|no| P2["Toolbar, ViewControls, ExplodeSlider"]
     A --> R{"revisionError?"}

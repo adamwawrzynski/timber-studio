@@ -14,7 +14,7 @@ import { foldEvents } from "./state/runReducer";
 import { type ProjectApi, useProject } from "./state/useProject";
 import { useRunStream } from "./state/useRunStream";
 import { answerQuestion, getConfig, getRevisionDiff, getRevision, getRevisionVerification, getVerification, listRevisions, lockPart, restoreRevision } from "./api/client";
-import { AskCard, type AskApi } from "./ask/AskCard";
+import { AskCard, previewOfRun, type AskApi } from "./ask/AskCard";
 import { LockSuggestion } from "./parts/LockSuggestion";
 import { PartsLayer } from "./parts/PartsLayer";
 import { suggestLocks } from "./parts/suggestLocks";
@@ -311,6 +311,7 @@ export default function App({ api, storage, projectId, useRunFeed = useStreamFee
           parts={parts.filter((x) => !hiddenIds.has(x.id))}
           alsoHidden={hiddenIds}
           diffOverlay={panel?.kind === "history" ? overlay : null}
+          preview={Object.values(runs).flatMap(previewOfRun)}
           projectId={p.project?.id}
           revisionNumber={p.currentRevision?.number}
           helpRequest={helpRequest}

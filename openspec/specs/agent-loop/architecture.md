@@ -610,13 +610,17 @@ flowchart TD
         W2 --> W3["return await future"]
         W3 -- "answer set, or CancelledError, or the caller's timeout" --> W4["finally: waiting.pop(run_id)"]
     end
-    subgraph IW["is_waiting"]
+    subgraph IW["is_waiting / is_skipped"]
         I1(["is_waiting(run_id)"]) --> I2["return run_id in waiting"]
+        I3(["is_skipped(run_id)"]) --> I4["return run_id in skipped"]
     end
     subgraph AN["answer"]
         A1(["answer(run_id, text)"]) --> A2{"future exists and not done ?"}
         A2 -- no --> A3["return False"]
-        A2 -- yes --> A4["future.set_result(text), return True"]
+        A2 -- yes --> A5{"text == __skip__ ?"}
+        A5 -- yes --> A6["skipped.add(run_id) (READINESS-003)"]
+        A5 -- no --> A4
+        A6 --> A4["future.set_result(text), return True"]
     end
 
     W3 -.->|"AGENT-LOOP-082<br/>Scenario: The run waits, then continues with the answer"| R082[["AGENT-LOOP-082"]]
@@ -630,9 +634,11 @@ Body of the `ask_user` tool; the tool itself is registered by `create_default_ap
 
 ```mermaid
 flowchart TD
-    S(["run(args, ctx)"]) --> A["enter asyncio.timeout(timeout_s), default 3600 s"]
+    S(["run(args, ctx): input validated first, preview = at most 20 NewPart (READINESS-004)"]) --> A["enter asyncio.timeout(timeout_s), default 3600 s"]
     A --> B["answer = await broker.wait(ctx.run_id), no provider call meanwhile"]
-    B -- "answer delivered" --> C["return answer dict"]
+    B -- "answer delivered" --> B2{"answer == __skip__ ?"}
+    B2 -- yes --> C2["return answer skipped + instruction (READINESS-003)"]
+    B2 -- no --> C["return answer dict"]
     B -- "timeout expires" --> T["raise TimeoutError no answer was received"]
     B -- "asyncio.CancelledError" --> CX["propagates to execute, which closes the step with cancelled"]
 

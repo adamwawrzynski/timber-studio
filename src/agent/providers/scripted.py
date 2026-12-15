@@ -34,7 +34,7 @@ class ScriptedProvider:
 
     @classmethod
     def plant_stand(cls, planned: bool = False) -> "ScriptedProvider":
-        """`planned`: also use the plan tools, as the app (which requires a plan before editing) does."""
+        """`planned`: also use the readiness and plan tools, as the app (which requires both before editing) does."""
 
         def part(
             name: str, size: list[float], pos: list[float], color: str = "#c9a66b"
@@ -55,7 +55,17 @@ class ScriptedProvider:
 
         steps = ["Base", "Two uprights", "Three shelves"]
         plan = (
-            [ToolCall("", "set_plan", {"steps": [{"text": s} for s in steps]})]
+            [
+                ToolCall(
+                    "",
+                    "assess_readiness",
+                    {
+                        "furniture_type": "plant stand",
+                        "overall_size_mm": [300, 1000, 300],
+                    },
+                ),
+                ToolCall("", "set_plan", {"steps": [{"text": s} for s in steps]}),
+            ]
             if planned
             else []
         )

@@ -24,6 +24,7 @@ from src.agent.providers.openai import DEFAULT_MODEL as OPENAI_DEFAULT_MODEL
 from src.agent.providers.openai import OpenAIProvider
 from src.agent.providers.scripted import ScriptedProvider
 from src.agent.questions import QuestionBroker, ask_user_tool
+from src.agent.readiness import ReadinessFlow
 from src.agent.reference_tools import reference_tools
 from src.agent.requirement_tools import requirement_tools
 from src.agent.runner import make_runner
@@ -139,19 +140,23 @@ def create_default_app() -> FastAPI:
 
     questions = QuestionBroker()
     plan = PlanFlow(store)
-    tools = plan.guard(
-        guard_tools(
-            [
-                *default_tools(),
-                *furniture_tools(),
-                *plan.tools(),
-                ask_user_tool(questions),
-                verify_design_tool(kernel, config),
-                *requirement_tools(store),
-                *reference_tools(store),
-            ],
-            store,
-            settings,
+    readiness = ReadinessFlow(questions)
+    tools = readiness.guard(
+        plan.guard(
+            guard_tools(
+                [
+                    *default_tools(),
+                    *furniture_tools(),
+                    *plan.tools(),
+                    *readiness.tools(),
+                    ask_user_tool(questions),
+                    verify_design_tool(kernel, config),
+                    *requirement_tools(store),
+                    *reference_tools(store),
+                ],
+                store,
+                settings,
+            )
         )
     )
     app = create_app(

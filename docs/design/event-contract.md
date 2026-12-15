@@ -182,5 +182,8 @@ Older stored revisions without these fields read back with the defaults.
 Agent tools added: `move_part`, `resize_part`, `rename_part`, `set_material`, `duplicate_part`, `add_joint`, `ask_user`. Each successful mutating call creates exactly one revision.
 `ask_user` has no dedicated event: its step has `kind: "ask"` (name `ask_user`) and carries `input { question, options[] }` while it runs and `output { answer }` when finished; the web shows a question card while that step is `running`.
 
+Readiness gate (`add-readiness-gate`, READINESS-001 to 005): `assess_readiness { furniture_type?, overall_size_mm?, missing[] }` returns `{ ready, missing[] }` (after a skip: `ready: true`, `assumed[]`); until the run is ready `set_plan` and the mutating tools fail with `readiness_required`.
+`ask_user` also takes `preview: [NewPart]` (max 20): it is part of the step `input`, the web draws it as ghost parts while the step is `running`, and nothing is created. The answer text `__skip__` (the "Propose it yourself" button) marks the run skipped: `ask_user` returns `{ answer: "skipped", instruction }` and the gate opens for that run. No new event or endpoint.
+
 Verification report: checks are now `schema_validity`, `geometry_validity`, `part_interference`, `connectivity`, `joint_validity` (required), `external_dimensions` (required only when `VerifyConfig.dimension_targets` is set,
 otherwise `NOT_EVALUATED`), `stock_fit` (WARNING at most), `tool_access` (WARNING at most), `structural_analysis` (`NOT_EVALUATED`). `joint_fit` no longer exists.

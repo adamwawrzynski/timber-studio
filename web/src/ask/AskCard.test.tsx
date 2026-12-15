@@ -56,4 +56,15 @@ describe("question card", () => {
     rerender(<AskCard run={done} api={api} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("[WEB-FRONTEND-080.S4] Propose it yourself skips the questions", async () => {
+    let release: (v: unknown) => void = () => {};
+    const answerQuestion = vi.fn(() => new Promise((resolve) => (release = resolve)));
+    render(<AskCard run={runningRun(started())} api={{ answerQuestion }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Propose it yourself" }));
+    expect(answerQuestion).toHaveBeenCalledWith("run-1", "__skip__");
+    expect(screen.getByRole("button", { name: "Propose it yourself" })).toBeDisabled();
+    release({});
+    await waitFor(() => expect(screen.getByText("Answer sent.")).toBeInTheDocument());
+  });
 });

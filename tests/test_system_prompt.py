@@ -147,7 +147,11 @@ def test_prompt_states_verification_discipline() -> None:
 @pytest.mark.requirement("AGENT-LOOP-043.S2")
 def test_prompt_states_communication_rules() -> None:
     for phrase in (
-        "assumptions",
+        "assess_readiness",
+        "ask_user",
+        "instead of assuming",
+        "after the user skips",
+        "inferred",
         "language the user writes in",
         "concrete and calm",
         "no enthusiasm",

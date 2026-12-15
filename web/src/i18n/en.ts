@@ -254,6 +254,8 @@ export const en: Record<string, string> = {
   "ask.send": "Send answer",
   "ask.sent": "Answer sent.",
   "ask.error": "Could not send the answer.",
+  "ask.skip": "Propose it yourself",
+  "ask.previewNote": "A preview is shown in the model.",
 };
 
 // Feature catalogs live next to their features (web/src/<feature>/strings.ts) and are merged here.

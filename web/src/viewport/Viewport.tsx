@@ -9,6 +9,7 @@ import { mouseButtonsFor, type Tool, type ViewName } from "./cameraMath";
 import { explodeOffsets } from "./explode";
 import type { OverlayPart } from "../history/overlay";
 import { DiffScene } from "./DiffScene";
+import { ghostsFor, PreviewScene } from "./PreviewScene";
 import { Dimensions } from "./Dimensions";
 import { distanceMm, partGapMm } from "./measure";
 import { ExplodeSlider } from "./ExplodeSlider";
@@ -51,6 +52,8 @@ interface Props {
   helpRequest?: number;
   /** History compare: draws these parts (diff outlines) instead of the model; null/absent = the normal view. */
   diffOverlay?: OverlayPart[] | null;
+  /** Ghost parts of an open agent question (never part of the revision); hidden under the diff overlay. */
+  preview?: Part[];
 }
 
 export function ViewportControls({ reducedMotion, tool = "select" }: { reducedMotion: boolean; tool?: Tool }) {
@@ -66,8 +69,9 @@ const ORBIT_STEP = 0.15; // radians per arrow press
 const PAN_STEP = 0.1; // fraction of the camera distance
 const FOV = 45;
 
-export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0, diffOverlay }: Props) {
+export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, onAsk, projectId, revisionNumber, loadModel, rig, onTogglePartsList, alsoHidden, onToggleLock, helpRequest = 0, diffOverlay, preview }: Props) {
   const reducedMotion = useReducedMotion();
+  const ghosts = ghostsFor(preview, diffOverlay);
   const layer = useMemo<SceneLayer>(() => ({ parts, projectId, revisionNumber }), [parts, projectId, revisionNumber]);
   const { to: toLayer, from: fromLayer, progress, tick } = useRevisionTransition(layer, reducedMotion);
   const to = toLayer.parts;
@@ -216,6 +220,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
           <directionalLight position={[3, 5, 2]} intensity={1.1} />
           <Grid args={[10, 10]} cellColor={sceneTheme.grid} sectionColor={sceneTheme.gridSection} fadeDistance={12} infiniteGrid />
           {diffOverlay && <DiffScene overlay={diffOverlay} />}
+          {ghosts.length > 0 && <PreviewScene parts={ghosts} />}
           {!diffOverlay && <ModelLayer
             layer={toLayer}
             loadModel={loadModel}
@@ -252,7 +257,7 @@ export function Viewport({ parts, selectedId, onSelect, onClear, revisionError, 
         {measureText && <span>{measureText}</span>}
       </div>
       {helpOpen && <ShortcutsHelp enabled={shortcutsOn} onEnabled={setShortcutsOn} onClose={() => setHelpOpen(false)} />}
-      {to.length === 0 && <p className="viewport__empty">{t("viewport.empty")}</p>}
+      {to.length === 0 && ghosts.length === 0 && <p className="viewport__empty">{t("viewport.empty")}</p>}
       {revisionError && (
         <p role="alert" className="viewport__alert">
           {t("viewport.revisionError")}

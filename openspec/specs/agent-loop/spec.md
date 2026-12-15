@@ -365,8 +365,10 @@ geometry is built with tools, never described in place of building it).
 ### Requirement: AGENT-LOOP-043 — The prompt states verification and communication rules
 `SYSTEM_PROMPT` SHALL tell the assistant to keep parts from overlapping, to call `verify_design` after designing or changing
 and fix `REPAIR` findings, to call a design verified only when the last `verify_design` returned `PASS` (naming the checks
-that were not evaluated), to state reasonable assumptions instead of asking many questions, to reply in the language the user
-writes in, and to answer in a concrete, calm tone that says what was done and checked.
+that were not evaluated), to call `assess_readiness` before planning or designing and ask the user about every gap it reports
+(one `ask_user` per gap, with a preview where a picture helps) instead of assuming, to assume only after the user chose to
+skip the questions (then stating each assumption and recording it as an `inferred` requirement), to reply in the language the
+user writes in, and to answer in a concrete, calm tone that says what was done and checked.
 
 #### Scenario: AGENT-LOOP-043.S1 — Verification discipline
 - **WHEN** the prompt text is inspected
@@ -374,7 +376,7 @@ writes in, and to answer in a concrete, calm tone that says what was done and ch
 
 #### Scenario: AGENT-LOOP-043.S2 — Communication rules
 - **WHEN** the prompt text is inspected
-- **THEN** it mentions stating assumptions instead of asking many questions, replying in the user's language, and a concrete calm tone without enthusiasm
+- **THEN** it mentions `assess_readiness`, asking about gaps with `ask_user` instead of assuming, assuming only after a skip and recording assumptions as `inferred` requirements, replying in the user's language, and a concrete calm tone without enthusiasm
 
 ### Requirement: AGENT-LOOP-050 — Settings from environment and `.env`
 `create_default_app()` SHALL load a dotenv file before reading its settings, using `python-dotenv` without overriding: the file is
@@ -562,7 +564,7 @@ The tools `move_part` (`position_mm` or `delta_mm`, exactly one), `resize_part` 
 - **THEN** the first removal's revision holds the partner with an empty `joints` list, and the second is refused with `PartLocked` and creates no revision
 
 ### Requirement: AGENT-LOOP-082 — ask_user waits for the user without spending budget
-The tool `ask_user` (`question`, optional `options`) SHALL await the answer delivered through the `QuestionBroker` for its run and return `{"answer": "<text>"}`. While it waits no provider call SHALL happen, so `usage.iterations` and `usage.tool_calls` count the question as one call only. Cancelling the run while it waits SHALL end the run `cancelled` with no dangling step, and not receiving an answer within the configured timeout (default 3600 s) SHALL end the step with `status="error"` ("no answer was received") as an observation the agent can continue from. The question and the options SHALL be the `input` of the step, so a client can render them.
+The tool `ask_user` (`question`, optional `options`, optional `preview` of READINESS-004) SHALL await the answer delivered through the `QuestionBroker` for its run and return `{"answer": "<text>"}`, except for the reserved skip answer, which returns `{"answer": "skipped", "instruction": "<text>"}` (READINESS-003). While it waits no provider call SHALL happen, so `usage.iterations` and `usage.tool_calls` count the question as one call only. Cancelling the run while it waits SHALL end the run `cancelled` with no dangling step, and not receiving an answer within the configured timeout (default 3600 s) SHALL end the step with `status="error"` ("no answer was received") as an observation the agent can continue from. The question, the options and the preview SHALL be the `input` of the step, so a client can render them.
 
 #### Scenario: AGENT-LOOP-082.S1 — The run waits, then continues with the answer
 - **WHEN** a scripted run calls `ask_user`, the answer "oak" is delivered after the step started, and the model then ends the turn

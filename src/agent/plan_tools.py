@@ -10,7 +10,7 @@ from src.store.sqlite import Store
 
 Status = Literal["pending", "doing", "done", "dropped"]
 # Recording requirements or reference conclusions may come first: they are what the plan is made from.
-_EXEMPT = {"add_requirement", "update_requirement", "set_reference_interpretation"}
+EXEMPT = {"add_requirement", "update_requirement", "set_reference_interpretation"}
 
 
 class PlanRequired(Exception):
@@ -96,7 +96,7 @@ class PlanFlow:
         """Part-editing tools refuse to run until this run has read the plan and a plan exists."""
 
         def wrap(tool: Tool) -> Tool:
-            if tool.name not in MUTATING_TOOLS - _EXEMPT:
+            if tool.name not in MUTATING_TOOLS - EXEMPT:
                 return tool
 
             def guarded(args: Any, ctx: ToolContext) -> Any:
